@@ -1,17 +1,8 @@
-﻿using Json2Sql.Converters;
-using Json2Sql.SqlPersister;
+﻿using Json2Sql.SqlPersister;
 using Json2Sql.SqlPersisters;
-using Newtonsoft.Json.Linq;
 using System;
-using System.Buffers;
 using System.Collections.Generic;
-using System.Data.Common;
-using System.Diagnostics;
-using System.Dynamic;
 using System.IO;
-using System.Runtime.ExceptionServices;
-using System.Text;
-using static System.Net.Mime.MediaTypeNames;
 
 namespace Json2Sql;
 
