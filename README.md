@@ -1,4 +1,6 @@
-# json2sql
+# Json2Anything
+Heavilly modified by Krug.
+
 JSON to SQL converter, written in C# and dot.net core, creates relational model and create SQL scripts for multiple databases. 
 
 This is capable to determine the datatype from JSON and create appropriate data model in sql. It suports the conversion into 
@@ -6,15 +8,16 @@ following SQL Script:
 
 ## Suported SQL Scripts ##
 1. MSSQL
-1. MYSQL
-1. Oracle
-1. SQLite
+2. MYSQL
+3. Oracle
+4. SQLite
+5. Make your own
 
 ## Implementation ##
 
 **Uploaded file to a folder than refer uploaded file**
 ```C#
-  Converter("FileUpload", "C:\json2sql\SampleJSON\sales.json", Convertertype.mssql);
+  Converter("FileUpload", "C:\Json2Anything\SampleJSON\sales.json", Convertertype.mssql);
 ```
 
 **JSON Data**

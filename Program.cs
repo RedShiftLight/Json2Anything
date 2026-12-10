@@ -1,17 +1,16 @@
-﻿using Json2Sql.SqlPersister;
-using Json2Sql.SqlPersisters;
+﻿using Json2Anything.Persisters;
 using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace Json2Sql;
+namespace Json2Anything;
 
 class Program
 {
     static void Main(string[] args)
     {
         string folderPath = AppContext.BaseDirectory + "SampleJSON\\";
-        ISqlPersister persister = GetPersister(Persistertype.sqlite);
+        IPersister persister = GetPersister(Persistertype.sqlite);
 
         TestSingleSampleFile(folderPath, persister);
         //TestEverySampleFile(folderPath, persister);
@@ -19,9 +18,9 @@ class Program
         Console.ReadLine();
     }
 
-    static ISqlPersister GetPersister(Persistertype persisterType)
+    static IPersister GetPersister(Persistertype persisterType)
     {
-        ISqlPersister persister;
+        IPersister persister;
 
         switch (persisterType)
         {
@@ -44,7 +43,7 @@ class Program
         return persister;
     }
 
-    static void TestSingleSampleFile(string folderPath, ISqlPersister persister)
+    static void TestSingleSampleFile(string folderPath, IPersister persister)
     {
         //var fileName = @"ArrayContainsObject.json";
         //var fileName = @"ArrayWithHighlyNestedObjects.json";
@@ -57,7 +56,7 @@ class Program
         //var fileName = @"SubPathConstructor.json";
         //var fileName = @"widget.json";
 
-        var converter = new Converter();
+        var converter = new SqlConverter();
 
         try
         {
@@ -73,12 +72,12 @@ class Program
         }
     }
 
-    static void TestEverySampleFile(string folderPath, ISqlPersister persister)
+    static void TestEverySampleFile(string folderPath, IPersister persister)
     {
         Console.WriteLine($"Testing all files located under: {folderPath}");
         List<string> fileNames = CollectFileNames(folderPath);
 
-        var converter = new Converter();
+        var converter = new SqlConverter();
 
         foreach (var fileName in fileNames)
         {

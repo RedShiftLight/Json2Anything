@@ -1,18 +1,17 @@
-﻿using Json2Sql;
-using Newtonsoft.Json.Linq;
+﻿using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 
-namespace Json2Sql.Converters;
+namespace Json2Anything.Tools;
 
-internal class JsonToTableConverter
+internal class JsonTableModeler
 {
-    private DbTable _rootTable = new DbTable("root", string.Empty);
+    private TableModel _rootTable = new TableModel("root", string.Empty);
 
     /// <summary>
     /// Adds an array of values to a table.
     /// </summary>
     /// <exception cref="System.Exception">Pukes if we get an array of an array.</exception>
-    private void AddDataRow(IEnumerable<JToken> arl, DbTable table, int parentRowId, string parentTableName)
+    private void AddDataRow(IEnumerable<JToken> arl, TableModel table, int parentRowId, string parentTableName)
     {
         foreach (var item in arl)
         {
@@ -46,7 +45,7 @@ internal class JsonToTableConverter
     /// <summary>
     /// Adds an object with properties
     /// </summary>
-    private void AddDataRow(IDictionary<string, JToken> jsonNode, DbTable mainTable, int parentRowId, string parentTableName)
+    private void AddDataRow(IDictionary<string, JToken> jsonNode, TableModel mainTable, int parentRowId, string parentTableName)
     {
         TableRow row = new TableRow(parentRowId);
         mainTable.Rows.Add(row);
@@ -58,14 +57,14 @@ internal class JsonToTableConverter
             if (item.Value is IDictionary<string, JToken> childDic)
             {
                 //An array of objects
-                DbTable childTable = AddNodeTable(childDic, item.Key, row.RowId, mainTable.TableName);
+                TableModel childTable = AddNodeTable(childDic, item.Key, row.RowId, mainTable.TableName);
                 mainTable.AddChildTable(item.Key, childTable);
             }
             else if (item.Value.HasValues)
             {
                 //An array of values
                 IEnumerable<JToken> childAry = item.Value;
-                DbTable childTable = AddNodeTable(childAry, item.Key, row.RowId, mainTable.TableName);
+                TableModel childTable = AddNodeTable(childAry, item.Key, row.RowId, mainTable.TableName);
                 mainTable.AddChildTable(item.Key, childTable);
             }
             else
@@ -78,16 +77,16 @@ internal class JsonToTableConverter
         }
     }
 
-    private DbTable AddNodeTable(IDictionary<string, JToken> childRows, string tableName, int parentRowId, string parentTableName)
+    private TableModel AddNodeTable(IDictionary<string, JToken> childRows, string tableName, int parentRowId, string parentTableName)
     {
-        DbTable nodeTable = new DbTable(tableName, parentTableName);
+        TableModel nodeTable = new TableModel(tableName, parentTableName);
         AddDataRow(childRows, nodeTable, parentRowId, parentTableName);
         return nodeTable;
     }
 
-    private DbTable AddNodeTable(IEnumerable<JToken> childArray, string tableName, int parentRowId, string parentTableName)
+    private TableModel AddNodeTable(IEnumerable<JToken> childArray, string tableName, int parentRowId, string parentTableName)
     {
-        DbTable nodeTable = new DbTable(tableName, parentTableName);
+        TableModel nodeTable = new TableModel(tableName, parentTableName);
         AddDataRow(childArray, nodeTable, parentRowId, parentTableName);
         return nodeTable;
     }
@@ -102,7 +101,7 @@ internal class JsonToTableConverter
         if (_rootTable.Rows.TableRows.Count > 0
             && _rootTable.Rows.TableRows[0].Fields.Count == 0
             && (_rootTable.ChildTables.Count > 0
-                && _rootTable.ChildTables.TryGetValue("root", out DbTable value1))) //means root table is empty
+                && _rootTable.ChildTables.TryGetValue("root", out TableModel value1))) //means root table is empty
         {
             _rootTable = value1;
             foreach (var row in _rootTable.Rows.TableRows)
@@ -125,7 +124,7 @@ internal class JsonToTableConverter
     /// Kicks off all the work to generate the table structure.
     /// </summary>
     /// <returns>Returns the root table.</returns>
-    public DbTable Parse(IDictionary<string, JToken> jsonRootNode)
+    public TableModel Parse(IDictionary<string, JToken> jsonRootNode)
     {
         AddDataRow(jsonRootNode, _rootTable, 0, "Parent");
 

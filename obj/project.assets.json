@@ -61,9 +61,9 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\JimKr\\SourceCode\\repos\\json2sql\\Json2Sql2.csproj",
-      "projectName": "Json2Sql2",
-      "projectPath": "C:\\Users\\JimKr\\SourceCode\\repos\\json2sql\\Json2Sql2.csproj",
+      "projectUniqueName": "C:\\Users\\JimKr\\SourceCode\\repos\\json2sql\\Json2Anything.csproj",
+      "projectName": "Json2Anything",
+      "projectPath": "C:\\Users\\JimKr\\SourceCode\\repos\\json2sql\\Json2Anything.csproj",
       "packagesPath": "C:\\Users\\JimKr\\.nuget\\packages\\",
       "outputPath": "C:\\Users\\JimKr\\SourceCode\\repos\\json2sql\\obj\\",
       "projectStyle": "PackageReference",

@@ -2,28 +2,28 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Json2Sql;
+namespace Json2Anything;
 
 /// <summary>
 /// Defines a table to represent an object from the json.
 /// </summary>
-public class DbTable
+public class TableModel
 {
     public string TableName { get; set; }
     public string ParentTableName { get; set; }
     public TableRowCollection Rows { get; private set; }
-    public Dictionary<string, DbTable> ChildTables { get; private set; }
+    public Dictionary<string, TableModel> ChildTables { get; private set; }
     public FieldMetaData[] FieldMetaData { get { return _fieldMetaData.ToArray(); }}
 
     private List<FieldMetaData> _fieldMetaData = new List<FieldMetaData>();
 
-    public DbTable(string name, string parentTableName)
+    public TableModel(string name, string parentTableName)
     {
         ParentTableName = parentTableName;
         TableName = name;
 
         Rows = new TableRowCollection();
-        ChildTables = new Dictionary<string, DbTable>();
+        ChildTables = new Dictionary<string, TableModel>();
         _fieldMetaData = new List<FieldMetaData>();
     }
 
@@ -34,9 +34,9 @@ public class DbTable
     /// </summary>
     /// <param name="tableName">Name of the table.</param>
     /// <param name="table">May contain multiple rows of data to add.</param>
-    public void AddChildTable(string tableName, DbTable table)
+    public void AddChildTable(string tableName, TableModel table)
     {
-        if (ChildTables.TryGetValue(tableName, out DbTable childTable))
+        if (ChildTables.TryGetValue(tableName, out TableModel childTable))
         {
             //Reset the flag on each row and add them to the existing table.
             foreach (var row in table.Rows.TableRows)

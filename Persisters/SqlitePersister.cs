@@ -1,19 +1,17 @@
-﻿using Json2Sql.Converters;
-using System;
-using System.Linq;
+﻿using System.Linq;
 using System.Text;
 
-namespace Json2Sql.SqlPersister;
+namespace Json2Anything.Persisters;
 
-public class OraclePersister : SqlPersisterBase
+public class SqlitePersister : SqlPersisterBase
 {
-    protected override void CreateDdlScript(DbTable mainTable, StringBuilder ddlScript)
+    protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
     {
-        ddlScript.AppendFormat("CREATE TABLE {0}(", mainTable.TableName.Trim().Replace(' ', '_'));
+        ddlScript.AppendFormat("CREATE TABLE IF NOT EXISTS [{0}](", mainTable.TableName);
         ddlScript.AppendLine();
         foreach (var fieldData in mainTable.FieldMetaData)
         {
-            ddlScript.AppendFormat("\t{0} {1} NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
+            ddlScript.AppendFormat("\t[{0}] {1} NULL,", DecideFieldName(fieldData), SqlDataType(fieldData.DataType));
             ddlScript.AppendLine();
         }
         ddlScript.Length -= 3;   //remove last comma and \r\n
@@ -32,17 +30,17 @@ public class OraclePersister : SqlPersisterBase
         ddlScript.AppendLine();
     }
 
-    protected override void CreateInsertScript(DbTable mainTable, StringBuilder tableScript)
+    protected override void CreateInsertScript(TableModel mainTable, StringBuilder tableScript)
     {
         tableScript.AppendFormat("------------ Begin Table \"{0}\" Rows ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
         tableScript.AppendLine();
 
         foreach (var row in mainTable.Rows.TableRows)
         {
-            tableScript.AppendFormat("INSERT INTO {0}(", mainTable.TableName.Trim().Replace(' ', '_'));
+            tableScript.AppendFormat("INSERT INTO [{0}](", mainTable.TableName);
             foreach (var fieldData in mainTable.FieldMetaData)
             {
-                tableScript.AppendFormat("{0},", DecideFieldName(fieldData));
+                tableScript.AppendFormat("[{0}],", DecideFieldName(fieldData));
             }
             tableScript.Length -= 1;
             tableScript.Append(')').AppendLine();
@@ -84,25 +82,23 @@ public class OraclePersister : SqlPersisterBase
         }
     }
 
-    private string OracleDataType(FieldDataType fdt)
+    private string SqlDataType(FieldDataType fdt)
     {
         return fdt switch
         {
-            FieldDataType.Integer => "NUMBER",
-            FieldDataType.Double => "LONG",
-            FieldDataType.DateTime => "DATE",
-            FieldDataType.String => "VARCHAR2(4000)",
-            _ => "VARCHAR2(4000)",
+            FieldDataType.Integer => "INTEGER",
+            FieldDataType.Double => "REAL",
+            FieldDataType.DateTime or FieldDataType.String => "TEXT",
+            _ => "TEXT",
         };
     }
 
-    private string OracleDataDelimit(FieldDataType fdt)
+    private string SqlDataDelimit(FieldDataType fdt)
     {
         return fdt switch
         {
-            FieldDataType.Integer or FieldDataType.Double or FieldDataType.DateTime => "",
-            FieldDataType.String => "'",
-            _ => "'",
+            FieldDataType.Integer or FieldDataType.Double => "",
+            _ => "'"
         };
     }
 
@@ -110,7 +106,7 @@ public class OraclePersister : SqlPersisterBase
     {
         if (field.FieldValue == null) return "";
         var fmd = fieldMetaData.Where(a => a.FieldName == field.FieldName).FirstOrDefault();
-        return OracleDataDelimit(fmd.DataType);
+        return SqlDataDelimit(fmd.DataType);
     }
 
     private string DecideFieldValue(Field field, FieldMetaData[] fieldMetaData)
@@ -122,27 +118,45 @@ public class OraclePersister : SqlPersisterBase
         var fmd = fieldMetaData.Where(a => a.FieldName == field.FieldName).FirstOrDefault();
         if (val == string.Empty && (fmd.DataType == FieldDataType.Integer || fmd.DataType == FieldDataType.Double))
             val = "0";
-        else if (fmd.DataType == FieldDataType.DateTime)
-            val = string.Format("TO_DATE('{0}','YYYY-MM-DD HH24:MI:SS')", field.FieldValue);
         else
             val = val.Replace("'", "''");
 
         return val;
     }
 
-    /// <summary>
-    /// The OraclePersister is not automatically wrapping column names inside double quotes.
-    /// The other persisters each have a way to wrap a column name to protect it from reserved words.
-    /// Oracle supposedly allows using double quotes, but this code isn't doing that.
-    /// It might throw an error when executing the sql.
-    /// In that case, change the code to wrap the column name inside "" characters and this method may not be needed.
-    /// </summary>
-    /// <param name="field"></param>
-    /// <returns></returns>
     private string DecideFieldName(FieldMetaData field)
     {
-        var fldName = field.FieldName.StartsWith('_') ? "C" + field.FieldName : field.FieldName;
-        fldName = field.FieldName.ToUpper() == "DATE" ? "C" + fldName : fldName;
-        return fldName.Trim().Replace(' ', '_');
+        return field.FieldName;
+
+        //Since the code above puts every column name inside [],
+        //There is no need for this check at this time.
+        //Later I may remove the [] and add this check back.
+
+        //string fn = field.FieldName.Trim().Replace(' ', '_');
+        //if (_keywords.Contains(fn)) {
+        //    fn = "C_" + fn;
+        //}
+        //return fn;
     }
+
+    /*
+private HashSet<string> _keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+   "ABORT","ACTION","ADD","AFTER","ALL","ALTER","ALWAYS","ANALYZE","AND","AS",
+   "ASC","ATTACH","AUTOINCREMENT","BEFORE","BEGIN","BETWEEN","BY","CASCADE",
+   "CASE","CAST","CHECK","COLLATE","COLUMN","COMMIT","CONFLICT","CONSTRAINT",
+   "CREATE","CROSS","CURRENT","CURRENT_DATE","CURRENT_TIME","CURRENT_TIMESTAMP",
+   "DATABASE","DEFAULT","DEFERRABLE","DEFERRED","DELETE","DESC","DETACH","DISTINCT",
+   "DO","DROP","EACH","ELSE","END","ESCAPE","EXCEPT","EXCLUDE","EXCLUSIVE","EXISTS",
+   "EXPLAIN","FAIL","FILTER","FIRST","FOLLOWING","FOR","FOREIGN","FROM","FULL","GENERATED",
+   "GLOB","GROUP","GROUPS","HAVING","IF","IGNORE","IMMEDIATE","IN","INDEX","INDEXED",
+   "INITIALLY","INNER","INSERT","INSTEAD","INTERSECT","INTO","IS","ISNULL","JOIN","KEY",
+   "LAST","LEFT","LIKE","LIMIT","MATCH","MATERIALIZED","NATURAL","NO","NOT","NOTHING",
+   "NOTNULL","NULL","NULLS","OF","OFFSET","ON","OR","ORDER","OTHERS","OUTER","OVER",
+   "PARTITION","PLAN","PRAGMA","PRECEDING","PRIMARY","QUERY","RAISE","RANGE","RECURSIVE",
+   "REFERENCES","REGEXP","REINDEX","RELEASE","RENAME","REPLACE","RESTRICT","RETURNING",
+   "RIGHT","ROLLBACK","ROW","ROWS","SAVEPOINT","SELECT","SET","TABLE","TEMP","TEMPORARY",
+   "THEN","TIES","TO","TRANSACTION","TRIGGER","UNBOUNDED","UNION","UNIQUE","UPDATE","USING",
+   "VACUUM","VALUES","VIEW","VIRTUAL","WHEN","WHERE","WINDOW","WITH","WITHOUT",
+   "_rowid_","rowid","oid" };
+*/
 }

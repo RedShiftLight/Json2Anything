@@ -1,10 +1,10 @@
-﻿using Json2Sql.Converters;
-using Json2Sql.SqlPersister;
+﻿using Json2Anything.Tools;
+using Json2Anything.Persisters;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Text;
 
-namespace Json2Sql;
+namespace Json2Anything;
 
 public enum JsonDataSource
 {
@@ -13,10 +13,10 @@ public enum JsonDataSource
     Uri
 }
 
-public class Converter
+public class SqlConverter
 {
     public JObject RootJsonObject { get; private set; }
-    public DbTable RootTable { get; private set; }
+    public TableModel RootTable { get; private set; }
     public StringBuilder DdlScript { get; private set; }
     public StringBuilder TableScript { get; private set; }
 
@@ -66,7 +66,7 @@ public class Converter
             DdlScript = null;
             TableScript = null;
 
-            var converter = new JsonToTableConverter();
+            var converter = new JsonTableModeler();
             RootTable = converter.Parse(jsonObject);
         }
         catch (Exception ex)
@@ -78,7 +78,7 @@ public class Converter
     /// <summary>
     /// Converts the table structure into DDL statements.
     /// </summary>
-    public void GenerateDdlScript(DbTable rootTable, ISqlPersister persister)
+    public void GenerateDdlScript(TableModel rootTable, IPersister persister)
     {
         try
         {
@@ -96,7 +96,7 @@ public class Converter
     /// <summary>
     /// Converts the table structure into insert statements.
     /// </summary>
-    public void GenerateInsertScript(DbTable rootTable, ISqlPersister persister)
+    public void GenerateInsertScript(TableModel rootTable, IPersister persister)
     {
         try
         {
@@ -111,7 +111,7 @@ public class Converter
     /// <summary>
     /// Calls all 4 methods so you don't have to.
     /// </summary>
-    public void DoEverything(JsonDataSource jsonDataSource, string dataSourceValue, ISqlPersister persister)
+    public void DoEverything(JsonDataSource jsonDataSource, string dataSourceValue, IPersister persister)
     {
         Convert2JObject(jsonDataSource, dataSourceValue);
         Convert2Tables(RootJsonObject);

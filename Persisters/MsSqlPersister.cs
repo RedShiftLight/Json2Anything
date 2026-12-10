@@ -1,14 +1,11 @@
-﻿using Json2Sql.Converters;
-using Json2Sql.SqlPersister;
-using System;
-using System.Linq;
+﻿using System.Linq;
 using System.Text;
 
-namespace Json2Sql.SqlPersisters
+namespace Json2Anything.Persisters
 {
     public class MsSqlPersister : SqlPersisterBase
     {
-        protected override void CreateDdlScript(DbTable mainTable, StringBuilder ddlScript)
+        protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
         {
             ddlScript.AppendFormat("IF NOT EXISTS(select * from sysobjects where name = '{0}' and xtype = 'U')", mainTable.TableName);
             ddlScript.AppendLine();
@@ -35,7 +32,7 @@ namespace Json2Sql.SqlPersisters
             ddlScript.AppendLine();
         }
 
-        protected override void CreateInsertScript(DbTable mainTable, StringBuilder tableScript)
+        protected override void CreateInsertScript(TableModel mainTable, StringBuilder tableScript)
         {
             tableScript.AppendFormat("------------ Begin Table \"{0}\" Rows ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
             tableScript.AppendLine();

@@ -1,13 +1,11 @@
-﻿using Json2Sql.Converters;
-using System;
-using System.Linq;
+﻿using System.Linq;
 using System.Text;
 
-namespace Json2Sql.SqlPersister;
+namespace Json2Anything.Persisters;
 
 public class MySqlPersister : SqlPersisterBase
 {
-    protected override void CreateDdlScript(DbTable mainTable, StringBuilder ddlScript)
+    protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
     { 
         ddlScript.AppendFormat("CREATE TABLE IF NOT EXISTS `{0}`(", mainTable.TableName);
         ddlScript.AppendLine();
@@ -32,7 +30,7 @@ public class MySqlPersister : SqlPersisterBase
         ddlScript.AppendLine();
     }
 
-    protected override void CreateInsertScript(DbTable mainTable, StringBuilder tableScript)
+    protected override void CreateInsertScript(TableModel mainTable, StringBuilder tableScript)
     {
         tableScript.AppendFormat("-- ---------- Begin Table \"{0}\" Rows ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
         tableScript.AppendLine();

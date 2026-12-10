@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 
-namespace Json2Sql.Converters;
+namespace Json2Anything.Tools;
 
 /// <summary>
 /// Contains multiple avenues to provide the json to be deserialized.
