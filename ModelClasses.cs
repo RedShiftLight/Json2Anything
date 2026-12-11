@@ -1,6 +1,8 @@
-﻿using System;
+﻿using Json2Anything.Tools;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace Json2Anything;
 
@@ -76,6 +78,23 @@ public class TableModel
             _fieldMetaData.Add(fieldMetaData);
         }
         fieldMetaData.CountInferredDataType(fieldValue);
+    }
+
+    public override string ToString()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"{TableName} has {FieldMetaData.Count()} columns and {Rows.RowCount} rows");
+
+        var headers = FieldMetaData.Select(x => x.FieldName).ToArray();
+        
+        sb.AppendLine($"{headers.Count()} columns = {string.Join(", ", headers)}");
+
+        foreach (var row in Rows.TableRows)
+        {
+            var content = row.Fields.Select(x => x.FieldValue.ToString()).ToArray();
+            sb.AppendLine($"{content.Count()} fields = {string.Join(", ", content)}");
+        }
+        return sb.ToString();
     }
 }
 

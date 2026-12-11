@@ -1,20 +1,23 @@
-﻿using System.Text;
+﻿using System.Collections.Generic;
+using System.Text;
 
 namespace Json2Anything.Persisters;
 
-public interface IPersister
+public interface ISqlPersister
 {
     StringBuilder DdlScript { get; set; }
     StringBuilder TableScript { get; set; }
+    Dictionary<string, StringBuilder> CsvFileContent { get; set; }
     StringBuilder GenerateDdlScript(TableModel mainTable);
     StringBuilder GenerateInsertScript(TableModel mainTable);
     void GenerateBothScripts(TableModel mainTable);
 }
 
-public abstract class SqlPersisterBase : IPersister
+public abstract class SqlPersisterBase : ISqlPersister
 {
     public StringBuilder DdlScript { get; set; }
     public StringBuilder TableScript { get; set; }
+    public Dictionary<string, StringBuilder> CsvFileContent { get; set; }
 
     public virtual StringBuilder GenerateDdlScript(TableModel mainTable)
     {

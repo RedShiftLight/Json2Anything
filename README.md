@@ -1,17 +1,22 @@
 # Json2Anything
-Heavilly modified by Krug.
+This started as json2sql from mohdnazir. I refactored all of it and updated to the latest .net version.
+The goal was to expose some classes and methods to the user so they have more options.
+I also wanted users to be able to expand on the persisters for any kind of output desired.
 
-JSON to SQL converter, written in C# and dot.net core, creates relational model and create SQL scripts for multiple databases. 
+Written in C# and .net 10. It works in 3 steps.
+1. Deserialize the json into a Newtonsoft JObject (exposed to user if desired).
+2. Converts the JObject into a custom relational model (exposed to user if desired).
+3. Uses Persisters to convert the JObject into whatever you want.
 
-This is capable to determine the datatype from JSON and create appropriate data model in sql. It suports the conversion into 
-following SQL Script:
+This is capable to determine the datatype from the values found in the JSON and create appropriate data model in sql.
+Currently, it contains persisters to create SQL scripts for a few databases. Developers can create their own persisters.
 
-## Suported SQL Scripts ##
+## Current Persisters ##
 1. MSSQL
 2. MYSQL
 3. Oracle
 4. SQLite
-5. Make your own
+
 
 ## Implementation ##
 
