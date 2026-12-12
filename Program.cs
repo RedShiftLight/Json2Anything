@@ -30,9 +30,9 @@ class Program
         //fileName = @"ArrayContainsObject.json";
         //fileName = @"ArrayWithHighlyNestedObjects.json"; //1st object is an unnamed array - gets a Temp name so it can be deserialized
         //fileName = @"ArrayWithHighlyNestedObjects2.json"; //1st object has 1 property that is an array
-        //fileName = @"ArrayWithHighlyNestedObjects3.json"; //1st node of 1st object is an array, then a string property, then another array
+        fileName = @"ArrayWithHighlyNestedObjects3.json"; //1st node of 1st object is an array, then a string property, then another array
         //fileName = @"ArrayWithHighlyNestedObjects4.json"; //Every property on first node is an array
-        fileName = @"Menu.json";
+        //fileName = @"Menu.json";
         //fileName = @"NestedObject.json";
         //fileName = @"NestedArray.json"; // supposed to throw an exception from JsonLoadManager
         //fileName = @"NestedStructures.json";
@@ -43,8 +43,8 @@ class Program
         //fileName = @"widget.json";
 
         string filePath = folderPath + fileName;
-        TestSingleSampleFile(filePath, null, null);
-        //TestSingleSampleFile(filePath, sqlPersister, null);
+        //TestSingleSampleFile(filePath, null, null);
+        TestSingleSampleFile(filePath, sqlPersister, null);
         //TestSingleSampleFile(filePath, null, fdfPersister);
         //TestSingleSampleFile(filePath, sqlPersister, fdfPersister);
     }

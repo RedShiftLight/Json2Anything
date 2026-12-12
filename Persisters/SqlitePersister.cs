@@ -11,7 +11,9 @@ public class SqlitePersister : SqlPersisterBase
         MakeCreateTableStatements(mainTable, ddlScript);
         ddlScript.AppendLine();
         ddlScript.AppendLine();
-        MakeIndexStatements(mainTable, ddlScript);
+        
+        //Sqlite automatically makes a unique index if a Primary Key is defined.
+        //MakeIndexStatements(mainTable, ddlScript);
     }
 
     private void MakeCreateTableStatements(TableModel mainTable, StringBuilder ddlScript)
@@ -22,13 +24,18 @@ public class SqlitePersister : SqlPersisterBase
         ddlScript.AppendLine();
         foreach (var fieldData in mainTable.Columns)
         {
-            ddlScript.AppendFormat("\t[{0}] {1} NULL,", DecideFieldName(fieldData), SqlDataType(fieldData.DataType));
+            if (fieldData.FieldName == TableModel.ID)
+                ddlScript.AppendFormat("\t[{0}] {1} PRIMARY KEY,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            else if (fieldData.IsIdentityField)
+                ddlScript.AppendFormat("\t[{0}] {1} NOT NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            else
+                ddlScript.AppendFormat("\t[{0}] {1} NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            
             ddlScript.AppendLine();
         }
         ddlScript.Length -= 3;   //remove last comma and \r\n
         ddlScript.AppendLine();
-        ddlScript.Append(')');
-        ddlScript.AppendLine();
+        ddlScript.AppendLine(");");
 
         if (mainTable.ChildTables.Count > 0)
         {
@@ -66,7 +73,7 @@ public class SqlitePersister : SqlPersisterBase
             tableScript.AppendFormat("INSERT INTO [{0}](", mainTable.TableName);
             foreach (var fieldData in mainTable.Columns)
             {
-                tableScript.AppendFormat("[{0}],", DecideFieldName(fieldData));
+                tableScript.AppendFormat("[{0}],", fieldData.FieldName);
             }
             tableScript.Length -= 1;
             tableScript.Append(')').AppendLine();
@@ -149,40 +156,4 @@ public class SqlitePersister : SqlPersisterBase
 
         return val;
     }
-
-    private string DecideFieldName(TableColumn field)
-    {
-        return field.FieldName;
-
-        //Since the code above puts every column name inside [],
-        //There is no need for this check at this time.
-        //Later I may remove the [] and add this check back.
-
-        //string fn = field.FieldName.Trim().Replace(' ', '_');
-        //if (_keywords.Contains(fn)) {
-        //    fn = "C_" + fn;
-        //}
-        //return fn;
-    }
-
-    /*
-private HashSet<string> _keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-   "ABORT","ACTION","ADD","AFTER","ALL","ALTER","ALWAYS","ANALYZE","AND","AS",
-   "ASC","ATTACH","AUTOINCREMENT","BEFORE","BEGIN","BETWEEN","BY","CASCADE",
-   "CASE","CAST","CHECK","COLLATE","COLUMN","COMMIT","CONFLICT","CONSTRAINT",
-   "CREATE","CROSS","CURRENT","CURRENT_DATE","CURRENT_TIME","CURRENT_TIMESTAMP",
-   "DATABASE","DEFAULT","DEFERRABLE","DEFERRED","DELETE","DESC","DETACH","DISTINCT",
-   "DO","DROP","EACH","ELSE","END","ESCAPE","EXCEPT","EXCLUDE","EXCLUSIVE","EXISTS",
-   "EXPLAIN","FAIL","FILTER","FIRST","FOLLOWING","FOR","FOREIGN","FROM","FULL","GENERATED",
-   "GLOB","GROUP","GROUPS","HAVING","IF","IGNORE","IMMEDIATE","IN","INDEX","INDEXED",
-   "INITIALLY","INNER","INSERT","INSTEAD","INTERSECT","INTO","IS","ISNULL","JOIN","KEY",
-   "LAST","LEFT","LIKE","LIMIT","MATCH","MATERIALIZED","NATURAL","NO","NOT","NOTHING",
-   "NOTNULL","NULL","NULLS","OF","OFFSET","ON","OR","ORDER","OTHERS","OUTER","OVER",
-   "PARTITION","PLAN","PRAGMA","PRECEDING","PRIMARY","QUERY","RAISE","RANGE","RECURSIVE",
-   "REFERENCES","REGEXP","REINDEX","RELEASE","RENAME","REPLACE","RESTRICT","RETURNING",
-   "RIGHT","ROLLBACK","ROW","ROWS","SAVEPOINT","SELECT","SET","TABLE","TEMP","TEMPORARY",
-   "THEN","TIES","TO","TRANSACTION","TRIGGER","UNBOUNDED","UNION","UNIQUE","UPDATE","USING",
-   "VACUUM","VALUES","VIEW","VIRTUAL","WHEN","WHERE","WINDOW","WITH","WITHOUT",
-   "_rowid_","rowid","oid" };
-*/
 }

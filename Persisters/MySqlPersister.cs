@@ -6,24 +6,29 @@ namespace Json2Anything.Persisters;
 public class MySqlPersister : SqlPersisterBase
 {
     protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
-    { 
+    {
+        ddlScript.AppendFormat("------------ Table Create: \"{0}\" ------------", mainTable.TableName);
+        ddlScript.AppendLine();
         ddlScript.AppendFormat("CREATE TABLE IF NOT EXISTS `{0}`(", mainTable.TableName);
         ddlScript.AppendLine();
         foreach (var fieldData in mainTable.Columns)
         {
-            ddlScript.AppendFormat("\t`{0}` {1} NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            if (fieldData.FieldName == TableModel.ID)
+                ddlScript.AppendFormat("\t`{0}` {1} PRIMARY KEY,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            else if (fieldData.IsIdentityField)
+                ddlScript.AppendFormat("\t`{0}` {1} NOT NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            else
+                ddlScript.AppendFormat("\t`{0}` {1} NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
             ddlScript.AppendLine();
         }
         ddlScript.Length -= 3;   //remove last comma and \r\n
         ddlScript.AppendLine();
-        ddlScript.Append(");");
+        ddlScript.AppendLine(");");
+
         if (mainTable.ChildTables.Count > 0)
         {
             foreach (var table in mainTable.ChildTables)
             {
-                ddlScript.AppendLine();
-                ddlScript.AppendFormat("-- ---------- Table : \"{0}\" ------------", table.Key);
-                ddlScript.AppendLine();
                 CreateDdlScript(table.Value, ddlScript);
             }
         }

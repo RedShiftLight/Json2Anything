@@ -7,29 +7,35 @@ public class MsSqlPersister : SqlPersisterBase
 {
     protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
     {
+        ddlScript.AppendFormat("------------ Table Create: \"{0}\" ------------", mainTable.TableName);
+        ddlScript.AppendLine();
         ddlScript.AppendFormat("IF NOT EXISTS(select * from sysobjects where name = '{0}' and xtype = 'U')", mainTable.TableName);
         ddlScript.AppendLine();
         ddlScript.AppendFormat("\tCREATE TABLE [{0}](", mainTable.TableName);
         ddlScript.AppendLine();
         foreach (var fieldData in mainTable.Columns)
         {
-            ddlScript.AppendFormat("\t\t[{0}] {1} NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+
+            if (fieldData.FieldName == TableModel.ID)
+                ddlScript.AppendFormat("\t\t[{0}] {1} PRIMARY KEY,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            else if (fieldData.IsIdentityField)
+                ddlScript.AppendFormat("\t\t[{0}] {1} NOT NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            else
+                ddlScript.AppendFormat("\t\t[{0}] {1} NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+
             ddlScript.AppendLine();
         }
         ddlScript.Length -= 3;   //remove last comma and \r\n
         ddlScript.AppendLine();
-        ddlScript.Append("\t)");
+        ddlScript.AppendLine("\t);");
+
         if (mainTable.ChildTables.Count > 0)
         {
             foreach (var table in mainTable.ChildTables)
             {
-                ddlScript.AppendLine();
-                ddlScript.AppendFormat("------------ Table : \"{0}\" ------------", table.Key);
-                ddlScript.AppendLine();
                 CreateDdlScript(table.Value, ddlScript);
             }
         }
-        ddlScript.AppendLine();
     }
 
     protected override void CreateInsertScript(TableModel mainTable, StringBuilder tableScript)

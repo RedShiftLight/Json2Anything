@@ -7,27 +7,32 @@ public class OraclePersister : SqlPersisterBase
 {
     protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
     {
+        ddlScript.AppendFormat("------------ Table Create: \"{0}\" ------------", mainTable.TableName);
+        ddlScript.AppendLine();
         ddlScript.AppendFormat("CREATE TABLE {0}(", mainTable.TableName.Trim().Replace(' ', '_'));
         ddlScript.AppendLine();
         foreach (var fieldData in mainTable.Columns)
         {
+            if (fieldData.FieldName == TableModel.ID)
+                ddlScript.AppendFormat("\t{0} {1} PRIMARY KEY,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
+            else if (fieldData.IsIdentityField)
+                ddlScript.AppendFormat("\t{0} {1} NOT NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
+            else
+                ddlScript.AppendFormat("\t{0} {1} NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
             ddlScript.AppendFormat("\t{0} {1} NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
             ddlScript.AppendLine();
         }
         ddlScript.Length -= 3;   //remove last comma and \r\n
         ddlScript.AppendLine();
-        ddlScript.Append(')');
+        ddlScript.AppendLine(");");
+
         if (mainTable.ChildTables.Count > 0)
         {
             foreach (var table in mainTable.ChildTables)
             {
-                ddlScript.AppendLine();
-                ddlScript.AppendFormat("------------ Table : \"{0}\" ------------", table.Key);
-                ddlScript.AppendLine();
                 CreateDdlScript(table.Value, ddlScript);
             }
         }
-        ddlScript.AppendLine();
     }
 
     protected override void CreateInsertScript(TableModel mainTable, StringBuilder tableScript)
@@ -141,6 +146,6 @@ public class OraclePersister : SqlPersisterBase
     {
         var fldName = field.FieldName.StartsWith('_') ? "C" + field.FieldName : field.FieldName;
         fldName = field.FieldName.ToUpper() == "DATE" ? "C" + fldName : fldName;
-        return fldName.Trim().Replace(' ', '_');
+        return fldName.ToUpper().Trim().Replace(' ', '_');
     }
 }
