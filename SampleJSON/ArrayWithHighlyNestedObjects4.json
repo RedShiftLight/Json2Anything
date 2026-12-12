@@ -1,0 +1,82 @@
+{
+  "HandMade": [
+    {
+      "id": "0001",
+      "type": "donut",
+      "name": "Cake",
+      "ppu": 0.55,
+      "batters": {
+        "batter": [
+          {
+            "id": "1001",
+            "type": "Regular"
+          },
+          {
+            "id": "1002",
+            "type": "Chocolate"
+          },
+          {
+            "id": "1004",
+            "type": "Devil's Food"
+          }
+        ]
+      },
+      "topping": [
+        {
+          "id": "5006",
+          "type": "Chocolate with Sprinkles"
+        },
+        {
+          "id": "5003",
+          "type": "Chocolate"
+        },
+        {
+          "id": "5004",
+          "type": "Maple"
+        }
+      ]
+    },
+    {
+      "id": "0002",
+	  "numberarray": [ 100, 200, 300],
+      "type": "donut",
+      "name": "Raised",
+      "ppu": 0.55,
+      "batters": {
+        "batter": [
+          {
+            "id": "1001",
+            "type": "Regular"
+          }
+        ]
+      },
+      "topping": [
+        {
+          "id": "5001",
+          "type": "None"
+        },
+        {
+          "id": "5002",
+          "type": "Glazed"
+        }
+      ]
+    }
+  ],
+  "AnotherArray": [
+	{
+      "id": "1",
+      "color": "Red",
+      "texture": "Rough"
+	},
+	{
+      "id": "2",
+      "color": "Green",
+      "texture": "Soft"
+	},
+	{
+      "id": "3",
+      "color": "Blue",
+      "texture": "Smooth"
+	},
+  ]
+}

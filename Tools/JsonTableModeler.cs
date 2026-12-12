@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Xml;
 
@@ -11,6 +12,7 @@ namespace Json2Anything.Tools;
 internal class JsonTableModeler
 {
     private const string ROOT = "root";
+    public bool EnableLogging { get; set; } = false;
     private int _indentLevel = 0;
     private void Indent()
     {
@@ -23,12 +25,14 @@ internal class JsonTableModeler
 
     private void Message(string msg)
     {
-        //Console.WriteLine($"{new string(' ', _indentLevel)}{msg}");
+        if (EnableLogging)
+            Console.WriteLine($"{new string(' ', _indentLevel)}{msg}");
     }
 
     private void Message()
     {
-        //Console.WriteLine();
+        if (EnableLogging)
+            Console.WriteLine();
     }
 
     private TableModel _rootTable = new TableModel(ROOT, null);
@@ -42,7 +46,22 @@ internal class JsonTableModeler
         Message();
         Message($"Parsing JObject to make Table Model...");
         Message($"[{ROOT}] table created.");
-        AddObjectRow(jsonRootNode, _rootTable, 0);
+
+        //Determine if the first level node is only a single property with an array
+        bool startWithArray = jsonRootNode.Count() == 1
+            && jsonRootNode.First().Value is not IDictionary<string, JToken>
+            && jsonRootNode.First().Value.HasValues;
+
+        if (startWithArray)
+        {
+            //In this case, The first object is just there so the json can be deserialized.
+            //Start with the value that is in the object
+            var item = jsonRootNode.First();
+            IEnumerable<JToken> childAry = item.Value;
+            AddArray(childAry, _rootTable, 0);
+        }
+        else
+            AddObjectRow(jsonRootNode, _rootTable, 0);
 
         if (RemoveEmptyRootTable())
             Message($"Root table was blank. Child table was promoted to root.");
@@ -95,8 +114,8 @@ internal class JsonTableModeler
             else
             {
                 //A single property and value
+                //Add the json property as a column and adds the item to the row of this table
                 Message($"Object [{mainTable.FQTN}].{cnt}: - Property [{item.Key}] with value=[{item.Value}])");
-                //Adds the json property as a column and adds the item to the row of this table
                 bool isNew = mainTable.FindOrAddColumn(item.Key, item.Value, false);
                 if (isNew) Message($" -New column was added to [{mainTable.FQTN}]");
                 row.Fields.Add(new Field(item.Key, item.Value));
@@ -183,17 +202,16 @@ internal class JsonTableModeler
     }
 
     /// <summary>
+    /// I don't think this is needed anymore since I changed the code that caused it.
     /// Pops off the top "root" table if it is empty and promotes the next table to "root".
     /// Returns True if root was swapped, else False.
     /// </summary>
     private bool RemoveEmptyRootTable()
     {
-        //TODO: Check if this Should check for 0 DataRows instead of > 0
         if (_rootTable.Rows.TableRows.Count == 1
             && _rootTable.Rows.TableRows[0].Fields.Count == 0
             && (_rootTable.ChildTables.Count == 1)) //means root table is empty
         {
-
             var kvp = _rootTable.ChildTables.First();
             TableModel realRootTable = kvp.Value;
             realRootTable.TableName = ROOT;

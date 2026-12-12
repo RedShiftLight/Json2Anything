@@ -131,6 +131,13 @@ public class TableRowCollection
         _rows = new List<TableRow>();
     }
 
+    public TableRow PopLastRow()
+    {
+        var row = _rows.Last();
+        _rowid--;
+        _rows.RemoveAt(_rowid);
+        return row;
+    }
     public void Add(TableRow row)
     {
         _rowid++;

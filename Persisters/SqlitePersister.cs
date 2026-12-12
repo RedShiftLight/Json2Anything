@@ -1,4 +1,5 @@
-﻿using System.Linq;
+﻿using System;
+using System.Linq;
 using System.Text;
 
 namespace Json2Anything.Persisters;
@@ -7,6 +8,16 @@ public class SqlitePersister : SqlPersisterBase
 {
     protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
     {
+        MakeCreateTableStatements(mainTable, ddlScript);
+        ddlScript.AppendLine();
+        ddlScript.AppendLine();
+        MakeIndexStatements(mainTable, ddlScript);
+    }
+
+    private void MakeCreateTableStatements(TableModel mainTable, StringBuilder ddlScript)
+    {
+        ddlScript.AppendFormat("------------ Table Create: \"{0}\" ------------", mainTable.TableName);
+        ddlScript.AppendLine();
         ddlScript.AppendFormat("CREATE TABLE IF NOT EXISTS [{0}](", mainTable.TableName);
         ddlScript.AppendLine();
         foreach (var fieldData in mainTable.Columns)
@@ -17,17 +28,32 @@ public class SqlitePersister : SqlPersisterBase
         ddlScript.Length -= 3;   //remove last comma and \r\n
         ddlScript.AppendLine();
         ddlScript.Append(')');
+        ddlScript.AppendLine();
+
         if (mainTable.ChildTables.Count > 0)
         {
-            foreach (var table in mainTable.ChildTables)
+            foreach (var childTable in mainTable.ChildTables)
             {
-                ddlScript.AppendLine();
-                ddlScript.AppendFormat("------------ Table : \"{0}\" ------------", table.Key);
-                ddlScript.AppendLine();
-                CreateDdlScript(table.Value, ddlScript);
+                MakeCreateTableStatements(childTable.Value, ddlScript);
             }
         }
+    }
+
+    private static void MakeIndexStatements(TableModel mainTable, StringBuilder ddlScript)
+    {
+        ddlScript.AppendFormat("------------ Table Index: \"{0}\" ------------", mainTable.TableName);
+        ddlScript.AppendLine(); 
+        ddlScript.AppendFormat("CREATE INDEX IF NOT EXISTS [idx_{0}{1}] ON [{0}]({1});",
+            mainTable.TableName, TableModel.ID);
         ddlScript.AppendLine();
+
+        if (mainTable.ChildTables.Count > 0)
+        {
+            foreach (var childTable in mainTable.ChildTables)
+            {
+                MakeIndexStatements(childTable.Value, ddlScript);
+            }
+        }
     }
 
     protected override void CreateInsertScript(TableModel mainTable, StringBuilder tableScript)

@@ -1,9 +1,21 @@
-﻿using System;
+﻿/*
+ * This file originated from https://growlofowl.com/2016/11/18/simple-csv-parser-in-c-with-comma-in-cell-support/
+ * It has been modified to work for more than CSV files.
+ * Allows for leading and trailing encapsulation characters instead of 
+ * just a single character for both (usually a double quote).
+ * 
+ * There is a much more robust CSV parser available in the CsvHelper NuGet package, 
+ * but this one is simple and works for my needs.
+ * 
+ * This is a duplicate of the file from another library I have.
+ * So it won't need to reference it. Namespace is changed too.
+ */
+
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-//This is a copy of the file from Krug.Common so it won't need to reference it.
 namespace Json2Anything.Tools;
 
 public class FlatFileConfig

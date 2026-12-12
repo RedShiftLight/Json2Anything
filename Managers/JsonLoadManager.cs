@@ -68,10 +68,11 @@ public class JsonLoadManager
             throw new Exception("Unable to deserialize the json text.", ex);
         }
     }
+ 
     /// <summary>
     /// Convert the json object and all children into a table structure.
     /// </summary>
-    public void Convert2TableModel(JObject jsonObject)
+    public void Convert2TableModel(JObject jsonObject, bool enableLogging = false)
     {
         try
         {
@@ -79,6 +80,7 @@ public class JsonLoadManager
             RootTableModel = null;
 
             var converter = new JsonTableModeler();
+            converter.EnableLogging = enableLogging;
             RootTableModel = converter.Parse(jsonObject);
         }
         catch (Exception ex)

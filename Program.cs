@@ -19,24 +19,31 @@ class Program
         ISqlPersister sqlPersister = GetSqlPersister(SqlPersisterType.sqlite);
         IFlatDataFilePersister fdfPersister = new FlatDataFilePersister(FlatFileConfig.WindowsDefaultCsv);
 
-        TestEverySampleFile(folderPath, sqlPersister, fdfPersister);
+        //TestEverySampleFile(folderPath, null, null);
+        //TestEverySampleFile(folderPath, sqlPersister, null);
+        //TestEverySampleFile(folderPath, null, fdfPersister);
+        //TestEverySampleFile(folderPath, sqlPersister, fdfPersister);
+
         //TestScryfallUrl(sqlPersister, fdfPersister);
 
-        //var fileName = @"ArrayContainsObject.json";
-        var fileName = @"ArrayWithHighlyNestedObjects.json"; //1st object is an unnamed array - gets a Temp name - and gets removed at the end
-        //var fileName = @"ArrayWithHighlyNestedObjects2.json"; //1st object is a named array - and gets removed at the end
-        //var fileName = @"Menu.json";
-        //var fileName = @"NestedObject.json";
-        //var fileName = @"NestedArray.json"; // supposed to throw an exception from JsonLoadManager
-        //var fileName = @"NestedStructures.json";
-        //var fileName = @"PathConstructor.json";
-        //var fileName = @"sales.json";
-        //var fileName = @"SimpleArray.json";
-        //var fileName = @"SubPathConstructor.json";
-        //var fileName = @"widget.json";
+        string fileName = string.Empty;
+        //fileName = @"ArrayContainsObject.json";
+        //fileName = @"ArrayWithHighlyNestedObjects.json"; //1st object is an unnamed array - gets a Temp name so it can be deserialized
+        //fileName = @"ArrayWithHighlyNestedObjects2.json"; //1st object has 1 property that is an array
+        //fileName = @"ArrayWithHighlyNestedObjects3.json"; //1st node of 1st object is an array, then a string property, then another array
+        //fileName = @"ArrayWithHighlyNestedObjects4.json"; //Every property on first node is an array
+        fileName = @"Menu.json";
+        //fileName = @"NestedObject.json";
+        //fileName = @"NestedArray.json"; // supposed to throw an exception from JsonLoadManager
+        //fileName = @"NestedStructures.json";
+        //fileName = @"PathConstructor.json";
+        //fileName = @"sales.json";
+        //fileName = @"SimpleArray.json";
+        //fileName = @"SubPathConstructor.json";
+        //fileName = @"widget.json";
 
         string filePath = folderPath + fileName;
-        //TestSingleSampleFile(filePath, null, null);
+        TestSingleSampleFile(filePath, null, null);
         //TestSingleSampleFile(filePath, sqlPersister, null);
         //TestSingleSampleFile(filePath, null, fdfPersister);
         //TestSingleSampleFile(filePath, sqlPersister, fdfPersister);
@@ -70,22 +77,27 @@ class Program
     static void TestEverySampleFile(string folderPath, ISqlPersister sqlPersister, IFlatDataFilePersister fdfPersister)
     {
         Console.WriteLine($"Testing all files located under: {folderPath}");
-        List<string> fileNames = CollectFileNames(folderPath);
+        List<string> filePaths = CollectFileNames(folderPath);
 
         var jsonLoadMmanager = new JsonLoadManager();
         var persisterManager = new PersisterManager();
 
-        foreach (var fileName in fileNames)
+        foreach (var filePath in filePaths)
         {
             try
             {
-                Console.WriteLine($"Testing File: {fileName}");
+                if (!File.Exists(filePath))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(filePath), $"File not found at: {filePath}");
+                }
+
+                Console.WriteLine($"Testing File: {filePath}");
 
                 Console.WriteLine("\tGetting JObject...");
-                jsonLoadMmanager.Convert2JObject(JsonDataSource.File, fileName);
+                jsonLoadMmanager.Convert2JObject(JsonDataSource.File, filePath);
 
                 Console.WriteLine("\tBuilding Schema...");
-                jsonLoadMmanager.Convert2TableModel(jsonLoadMmanager.RootJsonObject);
+                jsonLoadMmanager.Convert2TableModel(jsonLoadMmanager.RootJsonObject, false);
 
                 if (sqlPersister != null)
                 {
@@ -108,10 +120,10 @@ class Program
             {
                 Console.WriteLine("Test File FAILED.");
 
-                if (Path.GetFileNameWithoutExtension(fileName) == "NestedArray")
+                if (Path.GetFileNameWithoutExtension(filePath) == "NestedArray")
                     Console.WriteLine("***NestedArray is supposed to fail***");
                 else
-                    _failedTests.Add(fileName, ex);
+                    _failedTests.Add(filePath, ex);
             }
 
             Console.WriteLine();
@@ -122,7 +134,7 @@ class Program
         Console.WriteLine();
         if (_failedTests.Any())
         {
-            Console.WriteLine("-------------------------FAILURE SUMMARY: Got Exceptions--------------------------");
+            Console.WriteLine($"-------------------------FAILURE SUMMARY: Got {_failedTests.Count} Exceptions--------------------------");
             foreach (var item in _failedTests)
             {
                 Console.WriteLine($"Failed: {item.Key}");
@@ -172,6 +184,9 @@ class Program
 
     static void TestSingleSampleFile(string filePath, ISqlPersister sqlPersister, IFlatDataFilePersister fdfPersister)
     {
+        if (!File.Exists(filePath))
+            throw new ArgumentOutOfRangeException(nameof(filePath), $"File not found at: {filePath}");
+
         var jsonLoadManager = new JsonLoadManager();
         var persisterManager = new PersisterManager();
 
@@ -179,7 +194,7 @@ class Program
         {
             Console.WriteLine($"Testing File: {filePath}");
             jsonLoadManager.Convert2JObject(JsonDataSource.File, filePath);
-            jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject);
+            jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject, true);
 
             if (sqlPersister != null)
             {

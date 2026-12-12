@@ -14,7 +14,10 @@ internal class JsonDeserializer
     public static JObject Deserialize(TextSource jsonText)
     {
         StringReader stringReader = null;
-        if (jsonText.Text.StartsWith("["))        //It means it is starting with array and not an object
+
+        if (jsonText.Text.StartsWith("["))
+            //It means the file starts with array and not an object
+            //Json must start with an object, so add a fake one so it can be deserialized.
             stringReader = new StringReader("{\"TempRootNode\":" + jsonText.Text + "}");
         else
             stringReader = new StringReader(jsonText.Text);
