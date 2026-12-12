@@ -35,13 +35,16 @@ public class FlatDataFilePersister : IFlatDataFilePersister
         FlatFileWriter w = new FlatFileWriter(Config);
 
         //Process the content of mainTable
-        var headers = mainTable.FieldMetaData.Select(x => x.FieldName).ToArray();
+        var headers = mainTable.Columns.Select(x => x.FieldName).ToArray();
         w.AddRow(headers);
 
         foreach (var row in mainTable.Rows.TableRows)
         {
-            var content = row.Fields.Select(x => x.FieldValue.ToString()).ToArray();
-            w.AddRow(content);
+            string[] identities = new string[] { row.RowId.ToString(), row.ParentTableRowId.ToString() };
+            var content = row.Fields.Select(x => x.FieldValue.ToString());
+
+            string[] combined = [.. identities, .. content];
+            w.AddRow(combined);
         }
 
         fileContent.Add(mainTable.TableName, w.GetFileContentsr());

@@ -9,7 +9,7 @@ public class SqlitePersister : SqlPersisterBase
     {
         ddlScript.AppendFormat("CREATE TABLE IF NOT EXISTS [{0}](", mainTable.TableName);
         ddlScript.AppendLine();
-        foreach (var fieldData in mainTable.FieldMetaData)
+        foreach (var fieldData in mainTable.Columns)
         {
             ddlScript.AppendFormat("\t[{0}] {1} NULL,", DecideFieldName(fieldData), SqlDataType(fieldData.DataType));
             ddlScript.AppendLine();
@@ -38,7 +38,7 @@ public class SqlitePersister : SqlPersisterBase
         foreach (var row in mainTable.Rows.TableRows)
         {
             tableScript.AppendFormat("INSERT INTO [{0}](", mainTable.TableName);
-            foreach (var fieldData in mainTable.FieldMetaData)
+            foreach (var fieldData in mainTable.Columns)
             {
                 tableScript.AppendFormat("[{0}],", DecideFieldName(fieldData));
             }
@@ -49,7 +49,7 @@ public class SqlitePersister : SqlPersisterBase
             tableScript.AppendFormat("{0},", row.RowId);
             tableScript.AppendFormat("{0},", row.ParentTableRowId);
 
-            var flds = from m in mainTable.FieldMetaData
+            var flds = from m in mainTable.Columns
                        join r in row.Fields on m.FieldName equals r.FieldName into ps
                        from r in ps.DefaultIfEmpty()
                        where m.IsIdentityField == false
@@ -64,8 +64,8 @@ public class SqlitePersister : SqlPersisterBase
             foreach (var field in flds)
             {
                 var fld = new Field(field.FieldName, field.FieldValue);
-                var val = DecideFieldValue(fld, mainTable.FieldMetaData);
-                tableScript.AppendFormat("{1}{0}{1},", val, GetFieldDataTypeDelimit(fld, mainTable.FieldMetaData));
+                var val = DecideFieldValue(fld, mainTable.Columns);
+                tableScript.AppendFormat("{1}{0}{1},", val, GetFieldDataTypeDelimit(fld, mainTable.Columns));
             }
             tableScript.Length -= 1;   //remove last comma
             tableScript.Append(')').AppendLine();
@@ -102,14 +102,14 @@ public class SqlitePersister : SqlPersisterBase
         };
     }
 
-    private string GetFieldDataTypeDelimit(Field field, FieldMetaData[] fieldMetaData)
+    private string GetFieldDataTypeDelimit(Field field, TableColumn[] fieldMetaData)
     {
         if (field.FieldValue == null) return "";
         var fmd = fieldMetaData.Where(a => a.FieldName == field.FieldName).FirstOrDefault();
         return SqlDataDelimit(fmd.DataType);
     }
 
-    private string DecideFieldValue(Field field, FieldMetaData[] fieldMetaData)
+    private string DecideFieldValue(Field field, TableColumn[] fieldMetaData)
     {
         if (field.FieldValue == null)
             return "null";
@@ -124,7 +124,7 @@ public class SqlitePersister : SqlPersisterBase
         return val;
     }
 
-    private string DecideFieldName(FieldMetaData field)
+    private string DecideFieldName(TableColumn field)
     {
         return field.FieldName;
 

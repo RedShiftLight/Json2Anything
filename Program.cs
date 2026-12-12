@@ -19,14 +19,16 @@ class Program
         ISqlPersister sqlPersister = GetSqlPersister(SqlPersisterType.sqlite);
         IFlatDataFilePersister fdfPersister = new FlatDataFilePersister(FlatFileConfig.WindowsDefaultCsv);
 
-        //TestEverySampleFile(folderPath, sqlPersister, fdfPersister);
+        TestEverySampleFile(folderPath, sqlPersister, fdfPersister);
         //TestScryfallUrl(sqlPersister, fdfPersister);
 
         //var fileName = @"ArrayContainsObject.json";
-        var fileName = @"ArrayWithHighlyNestedObjects.json";
-        //var fileName = @"manu.json";
+        var fileName = @"ArrayWithHighlyNestedObjects.json"; //1st object is an unnamed array - gets a Temp name - and gets removed at the end
+        //var fileName = @"ArrayWithHighlyNestedObjects2.json"; //1st object is a named array - and gets removed at the end
+        //var fileName = @"Menu.json";
         //var fileName = @"NestedObject.json";
-        //var fileName = @"NestetStructures.json";
+        //var fileName = @"NestedArray.json"; // supposed to throw an exception from JsonLoadManager
+        //var fileName = @"NestedStructures.json";
         //var fileName = @"PathConstructor.json";
         //var fileName = @"sales.json";
         //var fileName = @"SimpleArray.json";
@@ -34,9 +36,10 @@ class Program
         //var fileName = @"widget.json";
 
         string filePath = folderPath + fileName;
-        //TestSingleSampleFile(filePath, sqlPersister, fdfPersister);
+        //TestSingleSampleFile(filePath, null, null);
+        //TestSingleSampleFile(filePath, sqlPersister, null);
         //TestSingleSampleFile(filePath, null, fdfPersister);
-        TestSingleSampleFile(filePath, sqlPersister, null);
+        //TestSingleSampleFile(filePath, sqlPersister, fdfPersister);
     }
 
     static ISqlPersister GetSqlPersister(SqlPersisterType persisterType)
@@ -84,21 +87,31 @@ class Program
                 Console.WriteLine("\tBuilding Schema...");
                 jsonLoadMmanager.Convert2TableModel(jsonLoadMmanager.RootJsonObject);
 
-                Console.WriteLine("\tConstructing DDL script...");
-                persisterManager.GenerateDdlScript(jsonLoadMmanager.RootTableModel, sqlPersister);
+                if (sqlPersister != null)
+                {
+                    Console.WriteLine("\tConstructing DDL script...");
+                    persisterManager.GenerateDdlScript(jsonLoadMmanager.RootTableModel, sqlPersister);
 
-                Console.WriteLine("\tConstructing insert scripts...");
-                persisterManager.GenerateInsertScript(jsonLoadMmanager.RootTableModel, sqlPersister);
+                    Console.WriteLine("\tConstructing insert scripts...");
+                    persisterManager.GenerateInsertScript(jsonLoadMmanager.RootTableModel, sqlPersister);
+                }
 
-                Console.WriteLine("\tConstructing flat data files...");
-                persisterManager.GenerateFlatFileContents(jsonLoadMmanager.RootTableModel, fdfPersister);
+                if (fdfPersister != null)
+                {
+                    Console.WriteLine("\tConstructing flat data files...");
+                    persisterManager.GenerateFlatFileContents(jsonLoadMmanager.RootTableModel, fdfPersister);
+                }
 
                 Console.WriteLine("Test File PASSED.");
             }
             catch (Exception ex)
             {
                 Console.WriteLine("Test File FAILED.");
-                _failedTests.Add(fileName, ex);
+
+                if (Path.GetFileNameWithoutExtension(fileName) == "NestedArray")
+                    Console.WriteLine("***NestedArray is supposed to fail***");
+                else
+                    _failedTests.Add(fileName, ex);
             }
 
             Console.WriteLine();
@@ -109,7 +122,7 @@ class Program
         Console.WriteLine();
         if (_failedTests.Any())
         {
-            Console.WriteLine("-------------------------FAILED SUMMARY--------------------------");
+            Console.WriteLine("-------------------------FAILURE SUMMARY: Got Exceptions--------------------------");
             foreach (var item in _failedTests)
             {
                 Console.WriteLine($"Failed: {item.Key}");
@@ -120,7 +133,7 @@ class Program
         }
         else
         {
-            Console.WriteLine("-------------------------EVERYTHING PASSED--------------------------");
+            Console.WriteLine("----------------------EVERYTHING PASSED: No Exceptions-----------------------");
         }
     }
 
@@ -138,11 +151,12 @@ class Program
         try
         {
             Console.WriteLine($"Testing Scryfall URL: {url}");
-            jsonLoadManager.ConvertBoth(webSource);
+            jsonLoadManager.Convert2JObject(webSource);
+            jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject);
 
             if (sqlPersister != null)
                 persisterManager.GenerateBothSqlScripts(jsonLoadManager.RootTableModel, sqlPersister);
-            
+
             if (fdfPersister != null)
                 persisterManager.GenerateFlatFileContents(jsonLoadManager.RootTableModel, fdfPersister);
 
@@ -164,7 +178,8 @@ class Program
         try
         {
             Console.WriteLine($"Testing File: {filePath}");
-            jsonLoadManager.ConvertBoth(JsonDataSource.File, filePath);
+            jsonLoadManager.Convert2JObject(JsonDataSource.File, filePath);
+            jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject);
 
             if (sqlPersister != null)
             {

@@ -1,0 +1,42 @@
+{
+  "HandMade": [
+    {
+      "id": "0002",
+	  "numberarray": [ 100, 500, 300, 200, 400 ],
+	  "nestedarray": [ [1, 2], ["a", "b"], [3, 4, 5], ["c", "6", 7, "stuff"] ],
+      "type": "donut",
+      "name": "Raised",
+      "ppu": 0.55,
+      "batters": {
+        "batter": [
+          {
+            "id": "1001",
+            "type": "Regular"
+          }
+        ]
+      },
+      "topping": [
+        {
+          "id": "5001",
+          "type": "None"
+        },
+        {
+          "id": "5002",
+          "type": "Glazed"
+        },
+        {
+          "id": "5005",
+          "type": "Sugar"
+        },
+        {
+          "id": "5003",
+          "type": "Chocolate"
+        },
+        {
+          "id": "5004",
+          "type": "Maple"
+        }
+      ]
+    }
+  ]
+}

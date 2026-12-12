@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Xml;
 
 namespace Json2Anything;
 
@@ -12,88 +13,103 @@ namespace Json2Anything;
 public class TableModel
 {
     public string TableName { get; set; }
-    public string ParentTableName { get; set; }
+    public TableModel ParentTable { get; set; }
     public TableRowCollection Rows { get; private set; }
     public Dictionary<string, TableModel> ChildTables { get; private set; }
-    public FieldMetaData[] FieldMetaData { get { return _fieldMetaData.ToArray(); }}
+    public TableColumn[] Columns { get { return _columns.ToArray(); } }
 
-    private List<FieldMetaData> _fieldMetaData = new List<FieldMetaData>();
+    public const string PARENT_ID = "parent_id";
+    public const string ID = "_id";
+    private List<TableColumn> _columns = new List<TableColumn>();
 
-    public TableModel(string name, string parentTableName)
+    public TableModel(string name, TableModel parentTable)
     {
-        ParentTableName = parentTableName;
+        ParentTable = parentTable;
         TableName = name;
 
         Rows = new TableRowCollection();
         ChildTables = new Dictionary<string, TableModel>();
-        _fieldMetaData = new List<FieldMetaData>();
+        _columns = new List<TableColumn>();
+
+        //The values are not important other than to indicate it is an integer.
+        FindOrAddColumn(ID, 0, true);
+        if (ParentTable == null)
+            FindOrAddColumn($"{PARENT_ID}", 0, true);
+        else
+            FindOrAddColumn($"{ParentTable.TableName}{ID}", 0, true);
     }
 
     /// <summary>
-    /// Adds a child table to this table if it does not exist.
-    /// If child table already exists, appends the rows to it and double checks column names
-    /// to see if any new columns need to be added.
+    /// Finds exsisting table and returns it with a False.
+    /// Else, Creates a table, adds it as a child and returns it with a True.
     /// </summary>
-    /// <param name="tableName">Name of the table.</param>
-    /// <param name="table">May contain multiple rows of data to add.</param>
-    public void AddChildTable(string tableName, TableModel table)
+    /// <returns>True if created, False if found.</returns>
+    public bool FindOrAddChildTable(string tableName, out TableModel table)
     {
+        //See if there already is a child table with this name
         if (ChildTables.TryGetValue(tableName, out TableModel childTable))
         {
-            //Reset the flag on each row and add them to the existing table.
-            foreach (var row in table.Rows.TableRows)
-            {
-                row.IsAddedInCollection = false;
-                childTable.Rows.Add(row);
-            }
-
-            //Look for any columns in the new data that have not been added to the existing table yet.
-            foreach (var meta in table.FieldMetaData)
-            {
-                var missingfield = childTable.FieldMetaData.FirstOrDefault(a => a.FieldName == meta.FieldName);
-                if (missingfield == null)
-                {
-                    childTable.AddFieldForMetadata(meta.FieldName, meta.SampleValue, meta.IsIdentityField);
-                }
-            }
+            table = childTable;
+            return false;
         }
         else
-            ChildTables.Add(tableName, table);
+        {
+            TableModel newChildTable = new TableModel(tableName, this);
+            ChildTables.Add(tableName, newChildTable);
+            table = newChildTable;
+            return true;
+        }
     }
 
     /// <summary>
-    /// Adds metadata about a new column to the table.
+    /// Finds exsisting column and returns it with a False.
+    /// Else, Creates a column, adds it to the collection and returns it with a True.
     /// </summary>
     /// <param name="fieldName">Column name</param>
     /// <param name="fieldValue">The value present in the data when the column is added.</param>
-    /// <param name="isIdentityField">The system creates an _Id for the row and a Parent_Id to point to the parent
+    /// <param name="isIdentityField">The system creates an <see cref="ID"/> for the 
+    /// row and a <see cref="PARENT_ID"/> to point to the parent
     /// table's row to be used as a foreign key. Only these 2 columns are set to True.
     /// All data that comes from the json are set to False.</param>
-    public void AddFieldForMetadata(string fieldName, object fieldValue, bool isIdentityField)
+    /// <returns>True if created, False if found.</returns>
+    public bool FindOrAddColumn(string fieldName, object fieldValue, bool isIdentityField)
     {
-        FieldMetaData fieldMetaData = FieldMetaData.Where(field => field.FieldName == fieldName).FirstOrDefault();
-        if (fieldMetaData == null)
+        TableColumn myColumn = Columns.Where(field => field.FieldName == fieldName).FirstOrDefault();
+        if (myColumn == null)
         {
-            fieldMetaData = new FieldMetaData(fieldName, isIdentityField);
-            _fieldMetaData.Add(fieldMetaData);
+            myColumn = new TableColumn(fieldName, isIdentityField);
+            _columns.Add(myColumn);
+            myColumn.CountInferredDataType(fieldValue);
+            return true;
         }
-        fieldMetaData.CountInferredDataType(fieldValue);
+        else
+        {
+            myColumn.CountInferredDataType(fieldValue);
+            return false;
+        }
+    }
+
+    public string FQTN
+    {
+        get
+        {
+            if (ParentTable == null)
+            {
+                return TableName;
+            }
+
+            return $"{ParentTable?.FQTN}.{TableName}";
+        }
     }
 
     public override string ToString()
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"{TableName} has {FieldMetaData.Count()} columns and {Rows.RowCount} rows");
+        sb.Append($"Table: {TableName}: Rows: {Rows.RowCount} ");
 
-        var headers = FieldMetaData.Select(x => x.FieldName).ToArray();
-        
-        sb.AppendLine($"{headers.Count()} columns = {string.Join(", ", headers)}");
+        var headers = Columns.Select(x => x.FieldName).ToArray();
+        sb.Append($"Cols: {headers.Count()} Names: {string.Join(", ", headers)}");
 
-        foreach (var row in Rows.TableRows)
-        {
-            var content = row.Fields.Select(x => x.FieldValue.ToString()).ToArray();
-            sb.AppendLine($"{content.Count()} fields = {string.Join(", ", content)}");
-        }
         return sb.ToString();
     }
 }
@@ -115,20 +131,15 @@ public class TableRowCollection
         _rows = new List<TableRow>();
     }
 
-    /// <summary>
-    /// Only adds the row if <see cref="TableRow.IsAddedInCollection"/> is false.
-    /// Populates the <see cref="TableRow.RowId"/> and changes 
-    /// <see cref="TableRow.IsAddedInCollection"/> to true, if added.
-    /// </summary>
     public void Add(TableRow row)
     {
-        if (!row.IsAddedInCollection)
-        {
-            _rowid++;
-            row.RowId = _rowid;
-            _rows.Add(row);
-            row.IsAddedInCollection = true;
-        }
+        _rowid++;
+        row.RowId = _rowid;
+        _rows.Add(row);
+    }
+    public override string ToString()
+    {
+        return $"RowCollection: {_rows.Count} rows";
     }
 }
 
@@ -139,12 +150,11 @@ public class TableRow
 {
     public int ParentTableRowId { get; set; }
     public int RowId { get; set; }
-    
+
     /// <summary>
     /// The data for the row.
     /// </summary>
     public List<Field> Fields { get; set; }
-    internal bool IsAddedInCollection { get; set; }
 
     public TableRow()
     {
@@ -154,6 +164,18 @@ public class TableRow
     public TableRow(int parentRowId) : this()
     {
         ParentTableRowId = parentRowId;
+    }
+    public override string ToString()
+    {
+        var sb = new StringBuilder();
+        sb.Append($"{RowId}, {ParentTableRowId}, ");
+        foreach (var item in Fields)
+        {
+            sb.Append($"{item}, ");
+        }
+        sb.Length -= 2;
+
+        return sb.ToString();
     }
 }
 
@@ -172,6 +194,11 @@ public class Field
         FieldName = name;
         FieldValue = value;
     }
+    public override string ToString()
+    {
+        //return $"{FieldName}: {FieldValue}";
+        return FieldValue.ToString();
+    }
 }
 
 /// <summary>
@@ -179,22 +206,23 @@ public class Field
 /// </summary>
 public enum FieldDataType
 {
-    Integer, 
-    Double, 
-    DateTime, 
+    Integer,
+    Double,
+    DateTime,
     String
 }
 
 /// <summary>
 /// Defines a column in a table
 /// </summary>
-public class FieldMetaData
+public class TableColumn
 {
     public string FieldName { get; set; }
     public object SampleValue { get; private set; }
     public bool IsIdentityField { get; private set; }
     public FieldDataType DataType { get { return GetDataType(); } }
-
+    public bool MapsToRowId { get; private set; }
+    public bool MapsToParentRowId { get; private set; }
     private int _enGBDateTypeCount;
     private int _enUSDateTypeCount;
     private int _numberTypeCount;
@@ -203,12 +231,12 @@ public class FieldMetaData
     private bool _isDecimal;
 
     /// <summary>
-    /// Constructs a new <see cref="FieldMetaData"/> class.
+    /// Constructs a new <see cref="TableColumn"/> class.
     /// </summary>
     /// <param name="fieldName">Column Name</param>
     /// <param name="isIdentityField">Only True when constructing a system generated column. 
     /// False if the column came from the json.</param>
-    public FieldMetaData(string fieldName, bool isIdentityField)
+    public TableColumn(string fieldName, bool isIdentityField)
     {
         FieldName = fieldName;
         IsIdentityField = isIdentityField;
@@ -299,6 +327,10 @@ public class FieldMetaData
         }
 
         return dataType;
+    }
+    public override string ToString()
+    {
+        return $"{FieldName} ({DataType})";
     }
 }
 

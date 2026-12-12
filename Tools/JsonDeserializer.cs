@@ -15,7 +15,7 @@ internal class JsonDeserializer
     {
         StringReader stringReader = null;
         if (jsonText.Text.StartsWith("["))        //It means it is starting with array and not an object
-            stringReader = new StringReader("{\"root\":" + jsonText.Text + "}");
+            stringReader = new StringReader("{\"TempRootNode\":" + jsonText.Text + "}");
         else
             stringReader = new StringReader(jsonText.Text);
 

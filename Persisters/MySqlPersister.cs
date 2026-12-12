@@ -9,7 +9,7 @@ public class MySqlPersister : SqlPersisterBase
     { 
         ddlScript.AppendFormat("CREATE TABLE IF NOT EXISTS `{0}`(", mainTable.TableName);
         ddlScript.AppendLine();
-        foreach (var fieldData in mainTable.FieldMetaData)
+        foreach (var fieldData in mainTable.Columns)
         {
             ddlScript.AppendFormat("\t`{0}` {1} NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
             ddlScript.AppendLine();
@@ -35,7 +35,7 @@ public class MySqlPersister : SqlPersisterBase
         tableScript.AppendFormat("-- ---------- Begin Table \"{0}\" Rows ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
         tableScript.AppendLine();
         tableScript.AppendFormat("INSERT INTO `{0}`(", mainTable.TableName);
-        foreach (var fieldData in mainTable.FieldMetaData)
+        foreach (var fieldData in mainTable.Columns)
         {
             tableScript.AppendFormat("`{0}`,", fieldData.FieldName);
         }
@@ -49,7 +49,7 @@ public class MySqlPersister : SqlPersisterBase
             tableScript.AppendFormat("{0},", row.RowId);
             tableScript.AppendFormat("{0},", row.ParentTableRowId);
 
-            var flds = from m in mainTable.FieldMetaData
+            var flds = from m in mainTable.Columns
                        join r in row.Fields on m.FieldName equals r.FieldName into ps
                        from r in ps.DefaultIfEmpty()
                        where m.IsIdentityField == false
@@ -65,10 +65,10 @@ public class MySqlPersister : SqlPersisterBase
             {
                 var val = DecideFieldValue(
                     new Field(field.FieldName, field.FieldValue),
-                    mainTable.FieldMetaData);
+                    mainTable.Columns);
                 tableScript.AppendFormat("{1}{0}{1},", val, GetFieldDataTypeDelimit(
                     new Field(field.FieldName, field.FieldValue),
-                    mainTable.FieldMetaData));
+                    mainTable.Columns));
             }
             tableScript.Length -= 1;   //remove last comma
             tableScript.Append("),").AppendLine();
@@ -109,14 +109,14 @@ public class MySqlPersister : SqlPersisterBase
         };
     }
 
-    private string GetFieldDataTypeDelimit(Field field, FieldMetaData[] fieldMetaData)
+    private string GetFieldDataTypeDelimit(Field field, TableColumn[] fieldMetaData)
     {
         if (field.FieldValue == null) return "";
         var fmd = fieldMetaData.Where(a => a.FieldName == field.FieldName).FirstOrDefault();
         return SqlDataDelimit(fmd.DataType);
     }
 
-    private string DecideFieldValue(Field field, FieldMetaData[] fieldMetaData)
+    private string DecideFieldValue(Field field, TableColumn[] fieldMetaData)
     {
         if (field.FieldValue == null)
             return "null";

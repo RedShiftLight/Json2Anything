@@ -1,124 +1,37 @@
 ﻿using Newtonsoft.Json.Linq;
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Xml;
 
 namespace Json2Anything.Tools;
 
 internal class JsonTableModeler
 {
-    private TableModel _rootTable = new TableModel("root", string.Empty);
-
-    /// <summary>
-    /// Adds an array of values to a table.
-    /// </summary>
-    /// <exception cref="System.Exception">Pukes if we get an array of an array.</exception>
-    private void AddDataRow(IEnumerable<JToken> arl, TableModel table, int parentRowId, string parentTableName)
+    private const string ROOT = "root";
+    private int _indentLevel = 0;
+    private void Indent()
     {
-        foreach (var item in arl)
-        {
-            if (item is IDictionary<string, JToken> childRecords)
-            {
-                //An object with properties
-                AddDataRow(childRecords, table, parentRowId, parentTableName);
-            }
-            else if (item.HasValues)
-            {
-                //An array of an array.
-                // is IEnumerable<JToken> arlist
-                //Don't know what to do here????
-                //Maybe just build a big string of them and put it into a single field.
-                //But what if that second array contains another array. This could get complicated.
-                throw new System.Exception("It looks like there is an array of an array. This condition is not coded. Not sure what to do.");
-            }
-            else if (item != null)
-            {
-                //An array of values
-                TableRow row = new TableRow(parentRowId);
-                row.Fields.Add(new Field("DataArray", item));
-                table.Rows.Add(row);
-                table.AddFieldForMetadata("_Id", row.RowId, true);
-                table.AddFieldForMetadata(parentTableName + "_Id", row.ParentTableRowId, true);
-                table.AddFieldForMetadata("DataArray", item, false);
-            }
-        }
+        _indentLevel += 2;
+    }
+    private void Outdent()
+    {
+        _indentLevel -= 2;
     }
 
-    /// <summary>
-    /// Adds an object with properties
-    /// </summary>
-    private void AddDataRow(IDictionary<string, JToken> jsonNode, TableModel mainTable, int parentRowId, string parentTableName)
+    private void Message(string msg)
     {
-        TableRow row = new TableRow(parentRowId);
-        mainTable.Rows.Add(row);
-        mainTable.AddFieldForMetadata("_Id", row.RowId, true);
-        mainTable.AddFieldForMetadata(parentTableName + "_Id", row.ParentTableRowId, true);
-
-        foreach (var item in jsonNode)
-        {
-            if (item.Value is IDictionary<string, JToken> childDic)
-            {
-                //An array of objects
-                TableModel childTable = AddNodeTable(childDic, item.Key, row.RowId, mainTable.TableName);
-                mainTable.AddChildTable(item.Key, childTable);
-            }
-            else if (item.Value.HasValues)
-            {
-                //An array of values
-                IEnumerable<JToken> childAry = item.Value;
-                TableModel childTable = AddNodeTable(childAry, item.Key, row.RowId, mainTable.TableName);
-                mainTable.AddChildTable(item.Key, childTable);
-            }
-            else
-            {
-                //A single property and value
-                //Adds the json property as a column and adds the item to the row of this table
-                mainTable.AddFieldForMetadata(item.Key, item.Value, false);
-                row.Fields.Add(new Field(item.Key, item.Value));
-            }
-        }
+        //Console.WriteLine($"{new string(' ', _indentLevel)}{msg}");
     }
 
-    private TableModel AddNodeTable(IDictionary<string, JToken> childRows, string tableName, int parentRowId, string parentTableName)
+    private void Message()
     {
-        TableModel nodeTable = new TableModel(tableName, parentTableName);
-        AddDataRow(childRows, nodeTable, parentRowId, parentTableName);
-        return nodeTable;
+        //Console.WriteLine();
     }
 
-    private TableModel AddNodeTable(IEnumerable<JToken> childArray, string tableName, int parentRowId, string parentTableName)
-    {
-        TableModel nodeTable = new TableModel(tableName, parentTableName);
-        AddDataRow(childArray, nodeTable, parentRowId, parentTableName);
-        return nodeTable;
-    }
-
-    /// <summary>
-    /// Pops off the top "root" table if it is empty and promotes the next table to "root".
-    /// May have a bug.
-    /// </summary>
-    private void RemoveEmptyRootTable()
-    {
-        //TODO: Check if this Should check for 0 DataRows instead of > 0
-        if (_rootTable.Rows.TableRows.Count > 0
-            && _rootTable.Rows.TableRows[0].Fields.Count == 0
-            && (_rootTable.ChildTables.Count > 0
-                && _rootTable.ChildTables.TryGetValue("root", out TableModel value1))) //means root table is empty
-        {
-            _rootTable = value1;
-            foreach (var row in _rootTable.Rows.TableRows)
-            {
-                row.ParentTableRowId = 0;  //reset parent id becuse parent table is removed
-            }
-
-            foreach (var fmd in _rootTable.FieldMetaData)
-            {
-                if (fmd.FieldName.Equals("root_id", System.StringComparison.CurrentCultureIgnoreCase))
-                {
-                    fmd.FieldName = "Parent_Id";
-                    break;
-                }
-            }
-        }
-    }
+    private TableModel _rootTable = new TableModel(ROOT, null);
 
     /// <summary>
     /// Kicks off all the work to generate the table structure.
@@ -126,10 +39,182 @@ internal class JsonTableModeler
     /// <returns>Returns the root table.</returns>
     public TableModel Parse(IDictionary<string, JToken> jsonRootNode)
     {
-        AddDataRow(jsonRootNode, _rootTable, 0, "Parent");
+        Message();
+        Message($"Parsing JObject to make Table Model...");
+        Message($"[{ROOT}] table created.");
+        AddObjectRow(jsonRootNode, _rootTable, 0);
 
-        //If jsonRootNode is an array of objects or values, we end up with an empty root table
-        RemoveEmptyRootTable();
+        if (RemoveEmptyRootTable())
+            Message($"Root table was blank. Child table was promoted to root.");
+
+        Message();
+        Message();
         return _rootTable;
+    }
+
+    /// <summary>
+    /// Adds an object with properties
+    /// </summary>
+    private void AddObjectRow(IDictionary<string, JToken> jsonNode, TableModel mainTable, int parentRowId)
+    {
+        Indent();
+        TableRow row = new TableRow(parentRowId);
+        mainTable.Rows.Add(row);
+
+        Message($"Object added row {row.RowId} to [{mainTable.FQTN}]");
+        int cnt = 0;
+        foreach (var item in jsonNode)
+        {
+            cnt++;
+
+            if (item.Value is IDictionary<string, JToken> childDic)
+            {
+                //An array of objects
+                Message($"Object [{mainTable.FQTN}].{cnt}: - Property [{item.Key}] is an Object with {childDic.Count} properties");
+                bool isNew = mainTable.FindOrAddChildTable(item.Key, out TableModel childTable);
+                if (isNew)
+                    Message($" -Made new child table [{childTable.FQTN}] for an Object");
+                else
+                    Message($"-Found existing child table [{childTable.FQTN}] for an Object");
+                Message($" -Calling AddObjectRow for [{childTable.FQTN}]");
+                AddObjectRow(childDic, childTable, row.RowId);
+            }
+            else if (item.Value.HasValues)
+            {
+                //An array of values
+                IEnumerable<JToken> childAry = item.Value;
+                Message($"Object [{mainTable.FQTN}].{cnt}: - Property [{item.Key}] is an Array with {childAry.Count()} elements");
+                bool isNew = mainTable.FindOrAddChildTable(item.Key, out TableModel childTable);
+                if (isNew)
+                    Message($"Made new child table [{childTable.FQTN}] for an Array");
+                else
+                    Message($"Found existing child table [{childTable.FQTN}] for an Array");
+                Message($" -Calling AddArray for [{childTable.FQTN}]");
+                AddArray(childAry, childTable, row.RowId);
+            }
+            else
+            {
+                //A single property and value
+                Message($"Object [{mainTable.FQTN}].{cnt}: - Property [{item.Key}] with value=[{item.Value}])");
+                //Adds the json property as a column and adds the item to the row of this table
+                bool isNew = mainTable.FindOrAddColumn(item.Key, item.Value, false);
+                if (isNew) Message($" -New column was added to [{mainTable.FQTN}]");
+                row.Fields.Add(new Field(item.Key, item.Value));
+                Message($" - New data element added for [{item.Key}]");
+            }
+        }
+        Outdent();
+    }
+
+    /// <summary>
+    /// Adds an array of values to a table.
+    /// </summary>
+    /// <exception cref="System.Exception">Pukes if we get an array of an array.</exception>
+    private void AddArray(IEnumerable<JToken> arl, TableModel mainTable, int parentRowId)
+    {
+        Indent();
+        Message($"Adding an array of {arl.Count()} elements to [{mainTable.TableName}]");
+        int cnt = 0;
+        foreach (var item in arl)
+        {
+            cnt++;
+            if (item is IDictionary<string, JToken> childDic)
+            {
+                //An object with properties
+                Message($" -ArrayItem [{mainTable.TableName}].{cnt}: an Object with {childDic.Count} properties: Calling AddObjectRow for [{mainTable.TableName}]");
+                AddObjectRow(childDic, mainTable, parentRowId);
+            }
+            else if (item.HasValues)
+            {
+                //An array of an array - this is where things gets crazy!
+                //The code below works for a simple case, but it makes a table for every nested array of the first array.
+                //This can blow up making tons of table if the json has this situation.
+                //So, I have it throw an exception before hitting the code.
+
+                Message($" -ArrayItem has values - an array inside this array? - will throw exception. Can't handle an array of an array.");
+                Outdent();
+                throw new System.Exception("It looks like there is an array of an array. This condition is not handled. It would make too many tables.");
+
+                /* I tried, but realized this code generates too many tables.
+                IEnumerable<JToken> childAry = item;
+                Message($" -ArrayItem [{mainTable.FQTN}].{cnt}: - nests another Array with {childAry.Count()} elements");
+
+                //Adding a row just to record the index in this array, then send the values through another loop.
+                Message($" -Adding a row to this table just to have a ParentRowId for the nested array's child table.");
+                TableRow row = new TableRow(parentRowId);
+
+                mainTable.Rows.Add(row);
+                Message($" -Added row {row.RowId} to [{mainTable.FQTN}]");
+
+                bool isNew = mainTable.FindOrAddColumn("NestedArray", item, false);
+                if (isNew) Message($" -New column [NestedArray] was added to [{mainTable.FQTN}]");
+
+                row.Fields.Add(new Field("NestedArrayIndex", cnt));
+                Message($" -New data element [NestedArrayIndex] with value=[{cnt}] to new row");
+
+                //Send the nested array around for another go.
+                isNew = mainTable.FindOrAddChildTable($"{mainTable.TableName}_EmbeddedArray_{cnt}", out TableModel childTable);
+                if (isNew)
+                    Message($"Made new child table [{childTable.FQTN}] for an Array");
+                else
+                    Message($"Found existing child table [{childTable.FQTN}] for an Array");
+
+                Message($" -Calling AddArray for [{childTable.FQTN}]");
+                AddArray(childAry, childTable, row.RowId);
+                */
+            }
+            else if (item != null)
+            {
+                //A single value within an array
+                Message($" -ArrayItem [{mainTable.TableName}].{cnt}: a single value from an array");
+                TableRow row = new TableRow(parentRowId);
+
+                mainTable.Rows.Add(row);
+                Message($" -Added row {row.RowId} to [{mainTable.FQTN}]");
+
+                bool isNew = mainTable.FindOrAddColumn("DataArray", item, false);
+                if (isNew) Message($" -New column [DataArray] was added to [{mainTable.FQTN}]");
+
+                row.Fields.Add(new Field("DataArray", item));
+                Message($" -New data element [DataArray] with value=[{item}] to new row");
+            }
+        }
+        Outdent();
+    }
+
+    /// <summary>
+    /// Pops off the top "root" table if it is empty and promotes the next table to "root".
+    /// Returns True if root was swapped, else False.
+    /// </summary>
+    private bool RemoveEmptyRootTable()
+    {
+        //TODO: Check if this Should check for 0 DataRows instead of > 0
+        if (_rootTable.Rows.TableRows.Count == 1
+            && _rootTable.Rows.TableRows[0].Fields.Count == 0
+            && (_rootTable.ChildTables.Count == 1)) //means root table is empty
+        {
+
+            var kvp = _rootTable.ChildTables.First();
+            TableModel realRootTable = kvp.Value;
+            realRootTable.TableName = ROOT;
+            realRootTable.ParentTable = null;
+            _rootTable = realRootTable;
+
+            foreach (var row in _rootTable.Rows.TableRows)
+            {
+                row.ParentTableRowId = 0;  //reset parent id becuse parent table is removed
+            }
+
+            foreach (var fmd in _rootTable.Columns)
+            {
+                if (fmd.FieldName.Equals($"{ROOT}{TableModel.ID}", System.StringComparison.CurrentCultureIgnoreCase))
+                {
+                    fmd.FieldName = $"{TableModel.PARENT_ID}";
+                    break;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 }
