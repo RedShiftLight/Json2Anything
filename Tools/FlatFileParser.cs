@@ -197,8 +197,6 @@ public class FlatFileWriter
 
         if (sb.Length > 0) 
             sb.Length--; // remove last delimiter
-        else
-            Console.WriteLine("Hmmmm");
 
         return sb.ToString();
     }
