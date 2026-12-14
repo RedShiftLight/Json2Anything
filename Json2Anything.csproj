@@ -43,6 +43,9 @@
     <None Update="SampleJSON\ArrayWithHighlyNestedObjects2.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="SampleJSON\ScryfallSamples\10k.jsonl.gz">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="SampleJSON\ScryfallSamples\Manifest.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

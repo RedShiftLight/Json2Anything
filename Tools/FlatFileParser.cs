@@ -190,7 +190,7 @@ public class FlatFileWriter
         return false;
     }
 
-    public StringBuilder GetFileContentsr()
+    public StringBuilder GetFileContents()
     {
         return _fileContents;
     }

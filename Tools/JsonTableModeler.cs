@@ -35,22 +35,36 @@ internal class JsonTableModeler
             Console.WriteLine();
     }
 
-    private TableModel _rootTable = new TableModel(ROOT, null);
+    private TableModel _rootTable;
 
     /// <summary>
     /// Kicks off all the work to generate the table structure.
     /// </summary>
     /// <returns>Returns the root table.</returns>
-    public TableModel Parse(IDictionary<string, JToken> jsonRootNode)
+    /// <param name="jsonRootNode">The data to parse into the <see cref="TableModel"/></param>
+    /// <param name="appendToModel">The <see cref="TableModel"/> to append the new data into.
+    /// If null, will create a new <see cref="TableModel"/>. If itterating
+    /// one object at a time into the same model, then this value must be provided.</param>
+    public TableModel Parse(IDictionary<string, JToken> jsonRootNode, TableModel appendToModel = null)
     {
         Message();
         Message($"Parsing JObject to make Table Model...");
-        Message($"[{ROOT}] table created.");
+
+        if (appendToModel == null)
+        {
+            _rootTable = new TableModel(ROOT, null);
+            Message($"[{ROOT}] table created.");
+        }
+        else
+        {
+            _rootTable = appendToModel;
+            Message($"Appending to [{appendToModel.TableName}] model.");
+        }
 
         //Determine if the first level node is only a single property with an array
         bool startWithArray = jsonRootNode.Count() == 1
-            && jsonRootNode.First().Value is not IDictionary<string, JToken>
-            && jsonRootNode.First().Value.HasValues;
+        && jsonRootNode.First().Value is not IDictionary<string, JToken>
+        && jsonRootNode.First().Value.HasValues;
 
         if (startWithArray)
         {
@@ -58,10 +72,10 @@ internal class JsonTableModeler
             //Start with the value that is in the object
             var item = jsonRootNode.First();
             IEnumerable<JToken> childAry = item.Value;
-            AddArray(childAry, _rootTable, 0);
+            AddArray(childAry, _rootTable, null);
         }
         else
-            AddObjectRow(jsonRootNode, _rootTable, 0);
+            AddObjectRow(jsonRootNode, _rootTable, null);
 
         if (RemoveEmptyRootTable())
             Message($"Root table was blank. Child table was promoted to root.");
@@ -74,10 +88,10 @@ internal class JsonTableModeler
     /// <summary>
     /// Adds an object with properties
     /// </summary>
-    private void AddObjectRow(IDictionary<string, JToken> jsonNode, TableModel mainTable, int parentRowId)
+    private void AddObjectRow(IDictionary<string, JToken> jsonNode, TableModel mainTable, TableRow parentRow)
     {
         Indent();
-        TableRow row = new TableRow(parentRowId);
+        TableRow row = new TableRow(parentRow);
         mainTable.Rows.Add(row);
 
         Message($"Object added row {row.RowId} to [{mainTable.FQTN}]");
@@ -96,7 +110,7 @@ internal class JsonTableModeler
                 else
                     Message($"-Found existing child table [{childTable.FQTN}] for an Object");
                 Message($" -Calling AddObjectRow for [{childTable.FQTN}]");
-                AddObjectRow(childDic, childTable, row.RowId);
+                AddObjectRow(childDic, childTable, row);
             }
             else if (item.Value.HasValues)
             {
@@ -109,7 +123,7 @@ internal class JsonTableModeler
                 else
                     Message($"Found existing child table [{childTable.FQTN}] for an Array");
                 Message($" -Calling AddArray for [{childTable.FQTN}]");
-                AddArray(childAry, childTable, row.RowId);
+                AddArray(childAry, childTable, row);
             }
             else
             {
@@ -129,7 +143,7 @@ internal class JsonTableModeler
     /// Adds an array of values to a table.
     /// </summary>
     /// <exception cref="System.Exception">Pukes if we get an array of an array.</exception>
-    private void AddArray(IEnumerable<JToken> arl, TableModel mainTable, int parentRowId)
+    private void AddArray(IEnumerable<JToken> arl, TableModel mainTable, TableRow parentRow)
     {
         Indent();
         Message($"Adding an array of {arl.Count()} elements to [{mainTable.TableName}]");
@@ -141,7 +155,7 @@ internal class JsonTableModeler
             {
                 //An object with properties
                 Message($" -ArrayItem [{mainTable.TableName}].{cnt}: an Object with {childDic.Count} properties: Calling AddObjectRow for [{mainTable.TableName}]");
-                AddObjectRow(childDic, mainTable, parentRowId);
+                AddObjectRow(childDic, mainTable, parentRow);
             }
             else if (item.HasValues)
             {
@@ -186,7 +200,7 @@ internal class JsonTableModeler
             {
                 //A single value within an array
                 Message($" -ArrayItem [{mainTable.TableName}].{cnt}: a single value from an array");
-                TableRow row = new TableRow(parentRowId);
+                TableRow row = new TableRow(parentRow);
 
                 mainTable.Rows.Add(row);
                 Message($" -Added row {row.RowId} to [{mainTable.FQTN}]");
@@ -220,7 +234,7 @@ internal class JsonTableModeler
 
             foreach (var row in _rootTable.Rows.TableRows)
             {
-                row.ParentTableRowId = 0;  //reset parent id becuse parent table is removed
+                row.ParentTableRow = null;  //reset parent id becuse parent table is removed
             }
 
             foreach (var fmd in _rootTable.Columns)

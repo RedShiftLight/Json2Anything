@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text;
 
 namespace Json2Anything;
 
@@ -15,22 +16,25 @@ class Program
 
     static void Main(string[] args)
     {
-        string folderPath = AppContext.BaseDirectory + "SampleJSON\\";
-        ISqlPersister sqlPersister = GetSqlPersister(SqlPersisterType.sqlite);
-        IFlatDataFilePersister fdfPersister = new FlatDataFilePersister(FlatFileConfig.WindowsDefaultCsv);
+        string rootFolderPath = AppContext.BaseDirectory + "SampleJSON\\";
+        IPersister sqlPersister = GetPersister(PersisterType.Sqlite);
+        IPersister fdfPersister = new FlatFilePersister(FlatFileConfig.WindowsDefaultCsv);
 
-        //TestEverySampleFile(folderPath, null, null);
-        //TestEverySampleFile(folderPath, sqlPersister, null);
-        //TestEverySampleFile(folderPath, null, fdfPersister);
-        //TestEverySampleFile(folderPath, sqlPersister, fdfPersister);
+        TestEverySampleFile(rootFolderPath, null, null);
+        //TestEverySampleFile(rootFolderPath, sqlPersister, null);
+        //TestEverySampleFile(rootFolderPath, null, fdfPersister);
+        //TestEverySampleFile(rootFolderPath, sqlPersister, fdfPersister);
 
-        //TestScryfallUrl(sqlPersister, fdfPersister);
+        string tempFileName = Path.GetTempFileName();
+        TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets");
+        TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets", tempFileName);
+        File.Delete(tempFileName);
 
         string fileName = string.Empty;
         //fileName = @"ArrayContainsObject.json";
         //fileName = @"ArrayWithHighlyNestedObjects.json"; //1st object is an unnamed array - gets a Temp name so it can be deserialized
         //fileName = @"ArrayWithHighlyNestedObjects2.json"; //1st object has 1 property that is an array
-        fileName = @"ArrayWithHighlyNestedObjects3.json"; //1st node of 1st object is an array, then a string property, then another array
+        //fileName = @"ArrayWithHighlyNestedObjects3.json"; //1st node of 1st object is an array, then a string property, then another array
         //fileName = @"ArrayWithHighlyNestedObjects4.json"; //Every property on first node is an array
         //fileName = @"Menu.json";
         //fileName = @"NestedObject.json";
@@ -41,46 +45,54 @@ class Program
         //fileName = @"SimpleArray.json";
         //fileName = @"SubPathConstructor.json";
         //fileName = @"widget.json";
+        //fileName = @"ScryfallSamples\10k.jsonl.gz";
+        //fileName = @"ScryfallSamples\Manifest.json";
+        //fileName = @"ScryfallSamples\MtgCard-10.json";
+        //fileName = @"ScryfallSamples\MtgCard-DoubleFace.json";
+        //fileName = @"ScryfallSamples\MtgCard-SingleFace.json";
+        //fileName = @"ScryfallSamples\SetList-Flat.json";
+        //fileName = @"ScryfallSamples\SetList-Formatted.json";
 
-        string filePath = folderPath + fileName;
+        string filePath = rootFolderPath + fileName;
+
         //TestSingleSampleFile(filePath, null, null);
-        TestSingleSampleFile(filePath, sqlPersister, null);
+        //TestSingleSampleFile(filePath, sqlPersister, null);
         //TestSingleSampleFile(filePath, null, fdfPersister);
         //TestSingleSampleFile(filePath, sqlPersister, fdfPersister);
     }
 
-    static ISqlPersister GetSqlPersister(SqlPersisterType persisterType)
+    static IPersister GetPersister(PersisterType persisterType)
     {
-        ISqlPersister persister;
+        IPersister persister;
 
         switch (persisterType)
         {
-            case SqlPersisterType.mssql:
+            case PersisterType.MsSql:
                 persister = new MsSqlPersister();
                 break;
-            case SqlPersisterType.oracle:
+            case PersisterType.Oracle:
                 persister = new OraclePersister();
                 break;
-            case SqlPersisterType.mysql:
+            case PersisterType.MySql:
                 persister = new MySqlPersister();
                 break;
-            case SqlPersisterType.sqlite:
+            case PersisterType.Sqlite:
                 persister = new SqlitePersister();
                 break;
+            case PersisterType.FlatFile:
+                persister = new FlatFilePersister();
+                break;
             default:
-                throw new Exception($"Invalid ConverterType ({persisterType})");
+                throw new Exception($"Invalid PersisterType ({persisterType})");
         }
 
         return persister;
     }
 
-    static void TestEverySampleFile(string folderPath, ISqlPersister sqlPersister, IFlatDataFilePersister fdfPersister)
+    static void TestEverySampleFile(string folderPath, IPersister sqlPersister, IPersister fdfPersister)
     {
         Console.WriteLine($"Testing all files located under: {folderPath}");
         List<string> filePaths = CollectFileNames(folderPath);
-
-        var jsonLoadMmanager = new JsonLoadManager();
-        var persisterManager = new PersisterManager();
 
         foreach (var filePath in filePaths)
         {
@@ -92,26 +104,42 @@ class Program
                 }
 
                 Console.WriteLine($"Testing File: {filePath}");
+                DataSourceInfo lmds = null;
+                if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
+                    lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
+                        TextFileLineEnumerator.GzTextFileEnumerator);
+                else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
+                    lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
+                        TextFileLineEnumerator.EnumerateTextFileLines);
+                else
+                    lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
+                        TextFileLineEnumerator.AllTextOneChunkEnumerator);
+
+                var jsonLoadManager = new JsonLoadManager(lmds);
 
                 Console.WriteLine("\tGetting JObject...");
-                jsonLoadMmanager.Convert2JObject(JsonDataSource.File, filePath);
+                jsonLoadManager.Convert2JObject();
 
                 Console.WriteLine("\tBuilding Schema...");
-                jsonLoadMmanager.Convert2TableModel(jsonLoadMmanager.RootJsonObject, false);
+                jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject, false);
 
                 if (sqlPersister != null)
                 {
-                    Console.WriteLine("\tConstructing DDL script...");
-                    persisterManager.GenerateDdlScript(jsonLoadMmanager.RootTableModel, sqlPersister);
+                    Console.WriteLine("\tConstructing table structure...");
+                    sqlPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
 
-                    Console.WriteLine("\tConstructing insert scripts...");
-                    persisterManager.GenerateInsertScript(jsonLoadMmanager.RootTableModel, sqlPersister);
+                    Console.WriteLine("\tConstructing table content...");
+                    sqlPersister.GeneratePreLoadedTableContents(jsonLoadManager.RootTableModel);
                 }
 
                 if (fdfPersister != null)
                 {
-                    Console.WriteLine("\tConstructing flat data files...");
-                    persisterManager.GenerateFlatFileContents(jsonLoadMmanager.RootTableModel, fdfPersister);
+                    Console.WriteLine("\tConstructing table structure...");
+                    fdfPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
+
+                    Console.WriteLine("\tConstructing table content...");
+                    fdfPersister.GenerateOnDemandTableContents(jsonLoadManager.RootTableModel,
+                        lmds.RawText, lmds.EnumeratorDelegate);
                 }
 
                 Console.WriteLine("Test File PASSED.");
@@ -120,8 +148,8 @@ class Program
             {
                 Console.WriteLine("Test File FAILED.");
 
-                if (Path.GetFileNameWithoutExtension(filePath) == "NestedArray")
-                    Console.WriteLine("***NestedArray is supposed to fail***");
+                if (Path.GetFileName(filePath) == "NestedArray.json")
+                    Console.WriteLine("***NestedArray.json is supposed to fail***");
                 else
                     _failedTests.Add(filePath, ex);
             }
@@ -149,28 +177,96 @@ class Program
         }
     }
 
-    static void TestScryfallUrl(ISqlPersister sqlPersister, IFlatDataFilePersister fdfPersister)
+    static void TestSingleSampleFile(string filePath, IPersister sqlPersister, IPersister fdfPersister)
+    {
+        if (!File.Exists(filePath))
+            throw new ArgumentOutOfRangeException(nameof(filePath), $"File not found at: {filePath}");
+
+        DataSourceInfo lmds = null;
+        if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
+            lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
+                TextFileLineEnumerator.GzTextFileEnumerator);
+        else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
+            lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
+                TextFileLineEnumerator.EnumerateTextFileLines);
+        else
+            lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
+                TextFileLineEnumerator.AllTextOneChunkEnumerator);
+
+        var jsonLoadManager = new JsonLoadManager(lmds);
+
+        try
+        {
+            Console.WriteLine($"Testing File: {filePath}");
+            jsonLoadManager.Convert2JObject();
+            jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject, true);
+
+            if (sqlPersister != null)
+            {
+                sqlPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
+                ShowOutput(sqlPersister.TableStructures);
+
+                sqlPersister.GeneratePreLoadedTableContents(jsonLoadManager.RootTableModel);
+                ShowOutput(sqlPersister.TableContents);
+            }
+
+            if (fdfPersister != null)
+            {
+                fdfPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
+                ShowOutput(sqlPersister.TableStructures);
+
+                fdfPersister.GenerateOnDemandTableContents(jsonLoadManager.RootTableModel,
+                    lmds.RawText, lmds.EnumeratorDelegate);
+                ShowOutput(fdfPersister.TableContents);
+            }
+
+            Console.WriteLine("SingleFile test PASSED.");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("SingleFile test FAILED.");
+            Console.WriteLine(ex);
+        }
+        Console.WriteLine();
+    }
+
+    static void TestScryfallUrl(IPersister sqlPersister, IPersister fdfPersister, string url, string saveToFilePath = null)
     {
         HttpClient httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         httpClient.DefaultRequestHeaders.Add("User-Agent", "Json2AnythingTest");
         httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
 
-        string url = "https://api.scryfall.com/sets";
-        var jsonLoadManager = new JsonLoadManager();
-        var persisterManager = new PersisterManager();
-        WebSource webSource = new WebSource(url, httpClient);
+
+        DataSourceInfo lmds = new DataSourceInfo(
+            JsonDataSourceType.WebUrl, url,
+            TextFileLineEnumerator.GzTextFileEnumerator);
+
+        var jsonLoadManager = new JsonLoadManager(lmds);
+        //WebSource webSource = new WebSource(url, httpClient);
 
         try
         {
             Console.WriteLine($"Testing Scryfall URL: {url}");
-            jsonLoadManager.Convert2JObject(webSource);
+            jsonLoadManager.Convert2JObject();
             jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject);
 
             if (sqlPersister != null)
-                persisterManager.GenerateBothSqlScripts(jsonLoadManager.RootTableModel, sqlPersister);
+            {
+                sqlPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
+                ShowOutput(sqlPersister.TableStructures);
+
+                sqlPersister.GeneratePreLoadedTableContents(jsonLoadManager.RootTableModel);
+                ShowOutput(sqlPersister.TableContents);
+            }
 
             if (fdfPersister != null)
-                persisterManager.GenerateFlatFileContents(jsonLoadManager.RootTableModel, fdfPersister);
+            {
+                fdfPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
+                ShowOutput(fdfPersister.TableStructures);
+
+                fdfPersister.GeneratePreLoadedTableContents(jsonLoadManager.RootTableModel);
+                ShowOutput(fdfPersister.TableContents);
+            }
 
             Console.WriteLine("Scryfall URL test PASSED.");
         }
@@ -182,44 +278,12 @@ class Program
         Console.WriteLine();
     }
 
-    static void TestSingleSampleFile(string filePath, ISqlPersister sqlPersister, IFlatDataFilePersister fdfPersister)
+    private static void ShowOutput(Dictionary<string, StringBuilder> outputData)
     {
-        if (!File.Exists(filePath))
-            throw new ArgumentOutOfRangeException(nameof(filePath), $"File not found at: {filePath}");
-
-        var jsonLoadManager = new JsonLoadManager();
-        var persisterManager = new PersisterManager();
-
-        try
+        foreach (var kvp in outputData)
         {
-            Console.WriteLine($"Testing File: {filePath}");
-            jsonLoadManager.Convert2JObject(JsonDataSource.File, filePath);
-            jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject, true);
-
-            if (sqlPersister != null)
-            {
-                persisterManager.GenerateBothSqlScripts(jsonLoadManager.RootTableModel, sqlPersister);
-                Console.WriteLine(persisterManager.DdlScript);
-                Console.WriteLine(persisterManager.TableScript);
-            }
-
-            if (fdfPersister != null)
-            {
-                persisterManager.GenerateFlatFileContents(jsonLoadManager.RootTableModel, fdfPersister);
-                foreach (var item in persisterManager.FileContent)
-                {
-                    Console.WriteLine($"TableName: {item.Key}");
-                    Console.WriteLine($"{item.Value}");
-                }
-            }
-            Console.WriteLine("SingleFile test PASSED.");
+            Console.WriteLine(kvp.Value);
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine("SingleFile test FAILED.");
-            Console.WriteLine(ex);
-        }
-        Console.WriteLine();
     }
 
     static List<string> CollectFileNames(string folderPath)
@@ -238,6 +302,6 @@ class Program
     }
 }
 
-enum SqlPersisterType
-{ mssql, oracle, mysql, sqlite }
+enum PersisterType
+{ MsSql, Oracle, MySql, Sqlite, FlatFile }
 

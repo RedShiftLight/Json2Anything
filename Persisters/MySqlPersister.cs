@@ -1,58 +1,54 @@
-﻿using System.Linq;
+﻿using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Json2Anything.Persisters;
 
-public class MySqlPersister : SqlPersisterBase
+public class MySqlPersister : PersisterBase
 {
-    protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
+    public override StringBuilder MakeTableStructureOutput(TableModel mainTable, int textBlockCount)
     {
-        ddlScript.AppendFormat("------------ Table Create: \"{0}\" ------------", mainTable.TableName);
-        ddlScript.AppendLine();
-        ddlScript.AppendFormat("CREATE TABLE IF NOT EXISTS `{0}`(", mainTable.TableName);
-        ddlScript.AppendLine();
+        StringBuilder sb = new StringBuilder();
+        sb.AppendFormat("------------ Table Definition: \"{0}\" ------------", mainTable.TableName);
+        sb.AppendLine();
+        sb.AppendFormat("CREATE TABLE IF NOT EXISTS `{0}`(", mainTable.TableName);
+        sb.AppendLine();
         foreach (var fieldData in mainTable.Columns)
         {
             if (fieldData.FieldName == TableModel.ID)
-                ddlScript.AppendFormat("\t`{0}` {1} PRIMARY KEY,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+                sb.AppendFormat("\t`{0}` {1} PRIMARY KEY,", fieldData.FieldName, SqlDataType(fieldData.DataType));
             else if (fieldData.IsIdentityField)
-                ddlScript.AppendFormat("\t`{0}` {1} NOT NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+                sb.AppendFormat("\t`{0}` {1} NOT NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
             else
-                ddlScript.AppendFormat("\t`{0}` {1} NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
-            ddlScript.AppendLine();
+                sb.AppendFormat("\t`{0}` {1} NULL,", fieldData.FieldName, SqlDataType(fieldData.DataType));
+            sb.AppendLine();
         }
-        ddlScript.Length -= 3;   //remove last comma and \r\n
-        ddlScript.AppendLine();
-        ddlScript.AppendLine(");");
+        sb.Length -= 3;   //remove last comma and \r\n
+        sb.AppendLine();
+        sb.AppendLine(");");
 
-        if (mainTable.ChildTables.Count > 0)
-        {
-            foreach (var table in mainTable.ChildTables)
-            {
-                CreateDdlScript(table.Value, ddlScript);
-            }
-        }
-        ddlScript.AppendLine();
+        return sb;
     }
 
-    protected override void CreateInsertScript(TableModel mainTable, StringBuilder tableScript)
+    public override StringBuilder MakeTableContentOutput(TableModel mainTable, int textBlockCount)
     {
-        tableScript.AppendFormat("-- ---------- Begin Table \"{0}\" Rows ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
-        tableScript.AppendLine();
-        tableScript.AppendFormat("INSERT INTO `{0}`(", mainTable.TableName);
+        StringBuilder sb = new StringBuilder();
+        sb.AppendFormat("-- ---------- Table Data: \"{0}\" - Rows: ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
+        sb.AppendLine();
+        sb.AppendFormat("INSERT INTO `{0}`(", mainTable.TableName);
         foreach (var fieldData in mainTable.Columns)
         {
-            tableScript.AppendFormat("`{0}`,", fieldData.FieldName);
+            sb.AppendFormat("`{0}`,", fieldData.FieldName);
         }
-        tableScript.Length -= 1;
-        tableScript.Append(')').AppendLine();
-        tableScript.Append("VALUES").AppendLine();
-        
+        sb.Length -= 1;
+        sb.Append(')').AppendLine();
+        sb.Append("VALUES").AppendLine();
+
         foreach (var row in mainTable.Rows.TableRows)
         {
-            tableScript.Append("\t(");
-            tableScript.AppendFormat("{0},", row.RowId);
-            tableScript.AppendFormat("{0},", row.ParentTableRowId);
+            sb.Append("\t(");
+            sb.AppendFormat("{0},", row.RowId);
+            sb.AppendFormat("{0},", row.ParentTableRow?.RowId ?? 0);
 
             var flds = from m in mainTable.Columns
                        join r in row.Fields on m.FieldName equals r.FieldName into ps
@@ -71,25 +67,19 @@ public class MySqlPersister : SqlPersisterBase
                 var val = DecideFieldValue(
                     new Field(field.FieldName, field.FieldValue),
                     mainTable.Columns);
-                tableScript.AppendFormat("{1}{0}{1},", val, GetFieldDataTypeDelimit(
+                sb.AppendFormat("{1}{0}{1},", val, GetFieldDataTypeDelimit(
                     new Field(field.FieldName, field.FieldValue),
                     mainTable.Columns));
             }
-            tableScript.Length -= 1;   //remove last comma
-            tableScript.Append("),").AppendLine();
+            sb.Length -= 1;   //remove last comma
+            sb.Append("),").AppendLine();
         }
-        tableScript.Length -= 3;   //remove last comma and new line
-        tableScript.Append(';').AppendLine();
-        tableScript.AppendFormat("-- ---------- End Table \"{0}\" Rows ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
-        tableScript.AppendLine().AppendLine();
+        sb.Length -= 3;   //remove last comma and new line
+        sb.Append(';').AppendLine();
+        sb.AppendFormat("-- ---------- End Table: \"{0}\" - Rows: ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
+        sb.AppendLine().AppendLine();
 
-        if (mainTable.ChildTables.Count > 0)    //Iterate into child tables
-        {
-            foreach (var table in mainTable.ChildTables)
-            {
-                CreateInsertScript(table.Value, tableScript);
-            }
-        }
+        return sb;
     }
 
     private string SqlDataType(FieldDataType fdt)

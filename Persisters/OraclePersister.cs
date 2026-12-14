@@ -1,58 +1,55 @@
-﻿using System.Linq;
+﻿using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Json2Anything.Persisters;
 
-public class OraclePersister : SqlPersisterBase
+public class OraclePersister : PersisterBase
 {
-    protected override void CreateDdlScript(TableModel mainTable, StringBuilder ddlScript)
+    public override StringBuilder MakeTableStructureOutput(TableModel mainTable, int textBlockCount)
     {
-        ddlScript.AppendFormat("------------ Table Create: \"{0}\" ------------", mainTable.TableName);
-        ddlScript.AppendLine();
-        ddlScript.AppendFormat("CREATE TABLE {0}(", mainTable.TableName.Trim().Replace(' ', '_'));
-        ddlScript.AppendLine();
+        StringBuilder sb = new StringBuilder();
+        sb.AppendFormat("------------ Table Definiton: \"{0}\" ------------", mainTable.TableName);
+        sb.AppendLine();
+        sb.AppendFormat("CREATE TABLE {0}(", mainTable.TableName.Trim().Replace(' ', '_'));
+        sb.AppendLine();
         foreach (var fieldData in mainTable.Columns)
         {
             if (fieldData.FieldName == TableModel.ID)
-                ddlScript.AppendFormat("\t{0} {1} PRIMARY KEY,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
+                sb.AppendFormat("\t{0} {1} PRIMARY KEY,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
             else if (fieldData.IsIdentityField)
-                ddlScript.AppendFormat("\t{0} {1} NOT NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
+                sb.AppendFormat("\t{0} {1} NOT NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
             else
-                ddlScript.AppendFormat("\t{0} {1} NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
-            ddlScript.AppendFormat("\t{0} {1} NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
-            ddlScript.AppendLine();
+                sb.AppendFormat("\t{0} {1} NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
+            sb.AppendFormat("\t{0} {1} NULL,", DecideFieldName(fieldData), OracleDataType(fieldData.DataType));
+            sb.AppendLine();
         }
-        ddlScript.Length -= 3;   //remove last comma and \r\n
-        ddlScript.AppendLine();
-        ddlScript.AppendLine(");");
+        sb.Length -= 3;   //remove last comma and \r\n
+        sb.AppendLine();
+        sb.AppendLine(");");
 
-        if (mainTable.ChildTables.Count > 0)
-        {
-            foreach (var table in mainTable.ChildTables)
-            {
-                CreateDdlScript(table.Value, ddlScript);
-            }
-        }
+        return sb;
     }
 
-    protected override void CreateInsertScript(TableModel mainTable, StringBuilder tableScript)
+    public override StringBuilder MakeTableContentOutput(TableModel mainTable, int textBlockCount)
     {
-        tableScript.AppendFormat("------------ Begin Table \"{0}\" Rows ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
-        tableScript.AppendLine();
+        StringBuilder sb = new StringBuilder();
+        sb.AppendFormat("------------ Table Data: \"{0}\" - Rows: ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
+        sb.AppendLine();
 
         foreach (var row in mainTable.Rows.TableRows)
         {
-            tableScript.AppendFormat("INSERT INTO {0}(", mainTable.TableName.Trim().Replace(' ', '_'));
+            sb.AppendFormat("INSERT INTO {0}(", mainTable.TableName.Trim().Replace(' ', '_'));
             foreach (var fieldData in mainTable.Columns)
             {
-                tableScript.AppendFormat("{0},", DecideFieldName(fieldData));
+                sb.AppendFormat("{0},", DecideFieldName(fieldData));
             }
-            tableScript.Length -= 1;
-            tableScript.Append(')').AppendLine();
-            tableScript.Append("\tVALUES(");
+            sb.Length -= 1;
+            sb.Append(')').AppendLine();
+            sb.Append("\tVALUES(");
 
-            tableScript.AppendFormat("{0},", row.RowId);
-            tableScript.AppendFormat("{0},", row.ParentTableRowId);
+            sb.AppendFormat("{0},", row.RowId);
+            sb.AppendFormat("{0},", row.ParentTableRow?.RowId ?? 0);
 
             var flds = from m in mainTable.Columns
                        join r in row.Fields on m.FieldName equals r.FieldName into ps
@@ -70,21 +67,15 @@ public class OraclePersister : SqlPersisterBase
             {
                 var fld = new Field(field.FieldName, field.FieldValue);
                 var val = DecideFieldValue(fld, mainTable.Columns);
-                tableScript.AppendFormat("{1}{0}{1},", val, GetFieldDataTypeDelimit(fld, mainTable.Columns));
+                sb.AppendFormat("{1}{0}{1},", val, GetFieldDataTypeDelimit(fld, mainTable.Columns));
             }
-            tableScript.Length -= 1;   //remove last comma
-            tableScript.Append(')').AppendLine();
+            sb.Length -= 1;   //remove last comma
+            sb.Append(')').AppendLine();
         }
-        tableScript.AppendFormat("------------ End Table \"{0}\" Rows ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
-        tableScript.AppendLine().AppendLine();
+        sb.AppendFormat("------------ End Table: \"{0}\" - Rows: ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);
+        sb.AppendLine().AppendLine();
 
-        if (mainTable.ChildTables.Count > 0)    //Iterate into child tables
-        {
-            foreach (var table in mainTable.ChildTables)
-            {
-                CreateInsertScript(table.Value, tableScript);
-            }
-        }
+        return sb;
     }
 
     private string OracleDataType(FieldDataType fdt)
@@ -139,9 +130,8 @@ public class OraclePersister : SqlPersisterBase
     /// Oracle supposedly allows using double quotes, but this code isn't doing that.
     /// It might throw an error when executing the sql.
     /// In that case, change the code to wrap the column name inside "" characters and this method may not be needed.
+    /// It does make the column names UPPER CASE as is normal due to Oracle's case sensitivity.
     /// </summary>
-    /// <param name="field"></param>
-    /// <returns></returns>
     private string DecideFieldName(TableColumn field)
     {
         var fldName = field.FieldName.StartsWith('_') ? "C" + field.FieldName : field.FieldName;

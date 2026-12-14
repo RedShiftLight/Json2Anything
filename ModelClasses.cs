@@ -1,5 +1,7 @@
-﻿using Json2Anything.Tools;
+﻿using Json2Anything.Persisters;
+using Json2Anything.Tools;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -12,14 +14,14 @@ namespace Json2Anything;
 /// </summary>
 public class TableModel
 {
+    public const string PARENT_ID = "parent_id";
+    public const string ID = "_id";
+
     public string TableName { get; set; }
     public TableModel ParentTable { get; set; }
     public TableRowCollection Rows { get; private set; }
     public Dictionary<string, TableModel> ChildTables { get; private set; }
     public TableColumn[] Columns { get { return _columns.ToArray(); } }
-
-    public const string PARENT_ID = "parent_id";
-    public const string ID = "_id";
     private List<TableColumn> _columns = new List<TableColumn>();
 
     public TableModel(string name, TableModel parentTable)
@@ -89,6 +91,57 @@ public class TableModel
         }
     }
 
+    public void AbsorbModelStructure(TableModel otherTableModel)
+    {
+        foreach (TableColumn otherColumn in otherTableModel.Columns)
+        {
+            TableColumn myColumn = Columns.Where(x => x.FieldName == otherColumn.FieldName).FirstOrDefault();
+            if (myColumn == null)
+            {
+                _columns.Add(otherColumn);
+            }
+            else
+            {
+                myColumn.CountInferredDataType(otherColumn.SampleValue);
+            }
+        }
+        foreach (var otherChildTable in otherTableModel.ChildTables)
+        {
+            var kvp = ChildTables.Where(x => x.Key == otherChildTable.Key).FirstOrDefault();
+            TableModel myChildTable = kvp.Value;
+            if (myChildTable == null)
+            {
+                ChildTables.Add(otherChildTable.Key, otherChildTable.Value);
+            }
+            else
+            {
+                myChildTable.AbsorbModelStructure(otherChildTable.Value);
+            }
+        }
+    }
+
+    public void OverwriteRowData(TableModel otherTableModel)
+    {
+        PurgeAllRows(false);
+        foreach (TableRow otherRow in otherTableModel.Rows)
+        {
+            Rows.Add(otherRow);
+        }
+        foreach (var otherChildTable in otherTableModel.ChildTables)
+        {
+            var kvp = ChildTables.Where(x => x.Key == otherChildTable.Key).FirstOrDefault();
+            TableModel myChildTable = kvp.Value;
+            if (myChildTable == null)
+            {
+                throw new Exception($"Unable to find child table [{otherChildTable.Value.FQTN}] within myself [{this.FQTN}].");
+            }
+            else
+            {
+                myChildTable.OverwriteRowData(otherChildTable.Value);
+            }
+        }
+    }
+
     public string FQTN
     {
         get
@@ -112,12 +165,26 @@ public class TableModel
 
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Wipes out all rows from this table and child tables.
+    /// If resetIndex is true, also resets the index to 0.
+    /// This method is used by an <see cref="ItteratorLoop"/>.
+    /// </summary>
+    public void PurgeAllRows(bool resetIndex)
+    {
+        Rows.Purge(resetIndex);
+        foreach (var table in ChildTables)
+        {
+            table.Value.PurgeAllRows(resetIndex);
+        }
+    }
 }
 
 /// <summary>
 /// A collection of rows for a table.
 /// </summary>
-public class TableRowCollection
+public class TableRowCollection : IEnumerable<TableRow>
 {
     public List<TableRow> TableRows { get { return _rows; } }
     public int RowCount { get { return _rows.Count; } }
@@ -131,22 +198,37 @@ public class TableRowCollection
         _rows = new List<TableRow>();
     }
 
-    public TableRow PopLastRow()
-    {
-        var row = _rows.Last();
-        _rowid--;
-        _rows.RemoveAt(_rowid);
-        return row;
-    }
     public void Add(TableRow row)
     {
         _rowid++;
         row.RowId = _rowid;
         _rows.Add(row);
     }
+
     public override string ToString()
     {
         return $"RowCollection: {_rows.Count} rows";
+    }
+
+    public IEnumerator<TableRow> GetEnumerator()
+    {
+        return _rows.GetEnumerator();
+    }
+
+    // 2. Non-generic GetEnumerator (required by IEnumerable)
+    IEnumerator IEnumerable.GetEnumerator()
+    {
+        return GetEnumerator();
+    }
+
+    /// <summary>
+    /// Removes all rows from the collection.
+    /// If resetIndex is true, also resets the index to 0.
+    /// </summary>
+    public void Purge(bool resetIndex)
+    {
+        _rows.Clear();
+        if (resetIndex) _rowid = 0;
     }
 }
 
@@ -155,7 +237,7 @@ public class TableRowCollection
 /// </summary>
 public class TableRow
 {
-    public int ParentTableRowId { get; set; }
+    public TableRow ParentTableRow { get; set; }
     public int RowId { get; set; }
 
     /// <summary>
@@ -168,14 +250,14 @@ public class TableRow
         Fields = new List<Field>();
     }
 
-    public TableRow(int parentRowId) : this()
+    public TableRow(TableRow parentRow) : this()
     {
-        ParentTableRowId = parentRowId;
+        ParentTableRow = parentRow;
     }
     public override string ToString()
     {
         var sb = new StringBuilder();
-        sb.Append($"{RowId}, {ParentTableRowId}, ");
+        sb.Append($"{RowId}, {ParentTableRow.RowId}, ");
         foreach (var item in Fields)
         {
             sb.Append($"{item}, ");
