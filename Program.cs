@@ -104,18 +104,14 @@ class Program
                 }
 
                 Console.WriteLine($"Testing File: {filePath}");
-                DataSourceInfo lmds = null;
-                if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
-                    lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
-                        TextFileLineEnumerator.GzTextFileEnumerator);
-                else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
-                    lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
-                        TextFileLineEnumerator.EnumerateTextFileLines);
-                else
-                    lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
-                        TextFileLineEnumerator.AllTextOneChunkEnumerator);
 
-                var jsonLoadManager = new JsonLoadManager(lmds);
+                JsonLoadManager jsonLoadManager = null;
+                if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
+                    jsonLoadManager = new JsonLoadManager(new GzFileSource(filePath));
+                else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
+                    jsonLoadManager = new JsonLoadManager(FileSource.FileSourcePaged(filePath));
+                else
+                    jsonLoadManager = new JsonLoadManager(new TextSource(filePath));
 
                 Console.WriteLine("\tGetting JObject...");
                 jsonLoadManager.Convert2JObject();
@@ -139,7 +135,7 @@ class Program
 
                     Console.WriteLine("\tConstructing table content...");
                     fdfPersister.GenerateOnDemandTableContents(jsonLoadManager.RootTableModel,
-                        lmds.RawText, lmds.EnumeratorDelegate);
+                        filePath, jsonLoadManager.SourceBase.EnumeratorDelegate);
                 }
 
                 Console.WriteLine("Test File PASSED.");
@@ -182,18 +178,13 @@ class Program
         if (!File.Exists(filePath))
             throw new ArgumentOutOfRangeException(nameof(filePath), $"File not found at: {filePath}");
 
-        DataSourceInfo lmds = null;
+        JsonLoadManager jsonLoadManager = null;
         if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
-            lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
-                TextFileLineEnumerator.GzTextFileEnumerator);
+            jsonLoadManager = new JsonLoadManager(new GzFileSource(filePath));
         else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
-            lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
-                TextFileLineEnumerator.EnumerateTextFileLines);
+            jsonLoadManager = new JsonLoadManager(FileSource.FileSourcePaged(filePath));
         else
-            lmds = new DataSourceInfo(JsonDataSourceType.TextFile, filePath,
-                TextFileLineEnumerator.AllTextOneChunkEnumerator);
-
-        var jsonLoadManager = new JsonLoadManager(lmds);
+            jsonLoadManager = new JsonLoadManager(new TextSource(filePath));
 
         try
         {
@@ -216,7 +207,7 @@ class Program
                 ShowOutput(sqlPersister.TableStructures);
 
                 fdfPersister.GenerateOnDemandTableContents(jsonLoadManager.RootTableModel,
-                    lmds.RawText, lmds.EnumeratorDelegate);
+                    filePath, jsonLoadManager.SourceBase.EnumeratorDelegate);
                 ShowOutput(fdfPersister.TableContents);
             }
 
@@ -236,13 +227,15 @@ class Program
         httpClient.DefaultRequestHeaders.Add("User-Agent", "Json2AnythingTest");
         httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
 
-
-        DataSourceInfo lmds = new DataSourceInfo(
-            JsonDataSourceType.WebUrl, url,
-            TextFileLineEnumerator.GzTextFileEnumerator);
-
-        var jsonLoadManager = new JsonLoadManager(lmds);
-        //WebSource webSource = new WebSource(url, httpClient);
+        JsonLoadManager jsonLoadManager = null;
+        if (string.IsNullOrEmpty(saveToFilePath))
+            jsonLoadManager = new JsonLoadManager(new WebSource(url, httpClient));
+        else
+        {
+            WebSource ws = new WebSource(url, httpClient);
+            JsonLoadManager.DownloadToFile(ws, saveToFilePath);
+            jsonLoadManager = new JsonLoadManager(FileSource.FileSourceAllInOne(saveToFilePath));
+        }
 
         try
         {
@@ -275,6 +268,7 @@ class Program
             Console.WriteLine("Scryfall URL test FAILED.");
             Console.WriteLine(ex);
         }
+
         Console.WriteLine();
     }
 

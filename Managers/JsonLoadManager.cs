@@ -15,23 +15,22 @@ public class JsonLoadManager
     public JObject RootJsonObject { get; private set; }
     public TableModel RootTableModel { get; private set; }
 
-    private SourceBase _sourceBase;
+    public SourceBase SourceBase { get; private set; }
 
     #region Static methods to save the content to a file
     /// <summary>
     /// Saves the content to a file.
     /// </summary>
-    public static FileSource SaveToFile(TextSource source, string filePath)
+    public static void SaveToFile(TextSource source, string filePath)
     {
-        File.WriteAllText(filePath, source.JsonText);
-        return new FileSource(filePath);
+        File.WriteAllText(filePath, source.Text);
     }
 
     /// <summary>
     /// Downloads the content into a temp file, then renames it to the given <see cref="filePath"/>.
     /// If an Exception is thrown, the existing file at that path is untouched.
     /// </summary>
-    public static FileSource DownloadToFile(WebSource source, string filePath)
+    public static void DownloadToFile(WebSource source, string filePath)
     {
         string tempFilePath = Path.GetTempFileName();
 
@@ -65,15 +64,13 @@ public class JsonLoadManager
 
             throw;
         }
-
-        return new FileSource(filePath);
     }
 
     /// <summary>
     /// Downloads the content into a temp file, then renames it to the given <see cref="filePath"/>.
     /// If an Exception is thrown, the existing file at that path is untouched.
     /// </summary>
-    public static async Task<FileSource> DownloadToFileAsync(WebSource source, string filePath, CancellationToken cancellationToken = default)
+    public static async Task DownloadToFileAsync(WebSource source, string filePath, CancellationToken cancellationToken = default)
     {
         // 1. Open the HTTP response stream (headers are read, body is not buffered in memory)
         await using Stream responseStream = await source.HttpClient.GetStreamAsync(source.Url, cancellationToken);
@@ -103,30 +100,27 @@ public class JsonLoadManager
 
             throw;
         }
-
-        return new FileSource(filePath);
     }
 
     /// <summary>
     /// Decompress the content to a file.
     /// </summary>
-    public static FileSource DecompressGZipToFile(GzFileSource source, string filePath)
+    public static void DecompressGZipToFile(GzFileSource source, string filePath)
     {
-        using FileStream sourceStream = File.OpenRead(source.FilePath);
+        using FileStream sourceStream = File.OpenRead(source.Path);
         using FileStream destinationStream = File.Create(filePath);
         using GZipStream decompressionStream = new GZipStream(sourceStream, CompressionMode.Decompress);
         decompressionStream.CopyTo(destinationStream);
-        return new FileSource(filePath);
     }
 
     /// <summary>
     /// Decompress the content to a file.
     /// </summary>
-    public static async Task<FileSource> DecompressGZipToFileAsync(GzFileSource source, string filePath, CancellationToken cancellationToken = default)
+    public static async Task DecompressGZipToFileAsync(GzFileSource source, string filePath, CancellationToken cancellationToken = default)
     {
         try
         {
-            await using FileStream sourceStream = File.OpenRead(source.FilePath);
+            await using FileStream sourceStream = File.OpenRead(source.Path);
             await using FileStream destinationStream = File.Create(filePath);
             await using GZipStream decompressionStream = new GZipStream(sourceStream, CompressionMode.Decompress);
             await decompressionStream.CopyToAsync(destinationStream, cancellationToken);
@@ -139,14 +133,12 @@ public class JsonLoadManager
 
             throw; // Re-throw so the caller knows the operation was canceled
         }
-
-        return new FileSource(filePath);
     }
     #endregion
 
     public JsonLoadManager(SourceBase source)
     {
-        _sourceBase = source;
+        SourceBase = source;
     }
 
     public void ClearAllData()
@@ -167,19 +159,19 @@ public class JsonLoadManager
         {
             ClearAllData();
             JObject tmp = null;
-            switch (_sourceBase.DataSourceType)
+            switch (SourceBase.DataSourceType)
             {
                 case JsonDataSourceType.RawText:
-                    tmp = JsonDeserializer.Deserialize((TextSource)_sourceBase);
+                    tmp = JsonDeserializer.Deserialize((TextSource)SourceBase);
                     break;
                 case JsonDataSourceType.TextFile:
-                    tmp = JsonDeserializer.Deserialize((FileSource)_sourceBase);
+                    tmp = JsonDeserializer.Deserialize((FileSource)SourceBase);
                     break;
                 case JsonDataSourceType.GzFile:
-                    tmp = JsonDeserializer.Deserialize((GzFileSource)_sourceBase);
+                    tmp = JsonDeserializer.Deserialize((GzFileSource)SourceBase);
                     break;
                 case JsonDataSourceType.WebUrl:
-                    tmp = JsonDeserializer.Deserialize((WebSource)_sourceBase);
+                    tmp = JsonDeserializer.Deserialize((WebSource)SourceBase);
                     break;
                 default:
                     break;

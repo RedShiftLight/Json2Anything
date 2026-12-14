@@ -47,9 +47,7 @@ public class FlatFilePersister : PersisterBase
     /// </summary>
     public FlatFilePersister(FlatFileConfig config)
     {
-        if (config == null)
-            throw new ArgumentNullException(nameof(config));
-        else
-            Config = config;
+        ArgumentNullException.ThrowIfNull(config);
+        Config = config;
     }
 }

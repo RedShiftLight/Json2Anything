@@ -1,6 +1,10 @@
-﻿using System.Collections.Generic;
+﻿using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Text;
 
 namespace Json2Anything.Tools;
 
@@ -15,16 +19,20 @@ public static class TextFileLineEnumerator
 {
     /// <summary>
     /// Returns <see cref="ReadAllTextInOneChunk"/>.
+    /// Reads an entire text file and returns all of it at once.
+    /// Doesn't actually enumerate anything, but it matches the required signature.
     /// </summary>
     public static OnDemandEnumerator AllTextOneChunkEnumerator { get { return TextFileLineEnumerator.ReadAllTextInOneChunk; } }
 
     /// <summary>
     /// Returns <see cref="EnumerateTextFileLines"/>.
+    /// Reads a text file and returns one line at a time.
     /// </summary>
     public static OnDemandEnumerator TextLineEnumerator { get { return TextFileLineEnumerator.EnumerateTextFileLines; } }
 
     /// <summary>
     /// Returns <see cref="EnumerateGzTextFileLines"/>.
+    /// Reads a Gzip file and returns one line at a time.
     /// </summary>
     public static OnDemandEnumerator GzTextFileEnumerator { get { return TextFileLineEnumerator.EnumerateGzTextFileLines; } }
 

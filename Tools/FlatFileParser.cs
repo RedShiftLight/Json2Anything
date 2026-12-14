@@ -138,11 +138,8 @@ public class FlatFileWriter
 
     public FlatFileWriter(FlatFileConfig config)
     {
-        if (config == null)
-            throw new ArgumentNullException(nameof(config));
-        else
-            _config = config;
-
+        ArgumentNullException.ThrowIfNull(config);
+        _config = config;
         _fileContents = new StringBuilder();
     }
 
@@ -207,7 +204,7 @@ public class FlatFileWriter
             i++;
         }
 
-        if (sb.Length > 0) 
+        if (sb.Length > 0)
             sb.Length--; // remove last delimiter
 
         return sb.ToString();
@@ -242,10 +239,8 @@ public class FlatFileReader
 
     public FlatFileReader(FlatFileConfig config)
     {
-        if (config == null)
-            throw new ArgumentNullException(nameof(config));
-        else
-            _config = config;
+        ArgumentNullException.ThrowIfNull(config);
+        _config = config;
     }
 
     public IEnumerable<string[]> ReadFromFile(string filePath)
