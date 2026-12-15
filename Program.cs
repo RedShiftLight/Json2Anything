@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 
@@ -25,9 +26,12 @@ class Program
         //TestEverySampleFile(rootFolderPath, sqlPersister, fdfPersister);
         //return;
 
-        //string tempFileName = Path.GetTempFileName();
         //TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets");
+
+        string tempFileName = Path.GetTempFileName();
+        Download the url into tempFileName
         //TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets", tempFileName);
+        TestScryfallFileList(sqlPersister, fdfPersister, tempFileName);
         //File.Delete(tempFileName);
         //return;
 
@@ -212,8 +216,10 @@ class Program
         Console.WriteLine();
     }
 
-    static void TestScryfallUrl(IPersister sqlPersister, IPersister fdfPersister, string url, string saveToFilePath = null)
+    static void TestScryfallUrl(IPersister sqlPersister, IPersister fdfPersister, string url)
     {
+        Run it 2 times: 1st as a stream to text, 2nd as a file download and FileReader
+
         HttpClient httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         httpClient.DefaultRequestHeaders.Add("User-Agent", "Json2AnythingTest");
         httpClient.DefaultRequestHeaders.Add("Accept", "application/json");

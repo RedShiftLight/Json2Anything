@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.IO;
 using System.Net.Http;
 
 namespace Json2Anything.Tools;
@@ -87,4 +88,68 @@ public class WebDataSourceInteraction : DataSourceInteraction
         Input = HttpClient.GetStringAsync(Url).GetAwaiter().GetResult();
     }
 
+}
+
+
+/// <summary>
+/// Holds properties required for interaction with a url.
+/// Uses the <see cref="DataNodePath"/> to only extract the objects inside
+/// the given path.
+/// Ex: "Response.Payload.Data" -> Data contains an array of something
+/// </summary>
+public class MTGListWebExtractDSInteraction : WebDataSourceInteraction
+{
+    /// <summary>
+    /// Downloads an MTG "List" from the web which has a structure like:
+    /// {"object":"list","has_more":false,"data":[{...},{...}]}. 
+    /// It reads the text, extracts the array found at the "data" node 
+    /// and stores it as lines of text <see cref="DataSourceInteraction.Input"/>.
+    /// </summary>
+    public MTGListWebExtractDSInteraction(string url, SourceEnumerator enumerator, HttpClient httpClient) :
+        base(url, enumerator, httpClient)
+    {
+        ExtraPackage.Add("Url", url);
+        ExtraPackage.Add("DataNodePath", "data");
+
+        if (httpClient == null)
+            ExtraPackage.Add("HttpClient", new HttpClient());
+        else
+            ExtraPackage.Add("HttpClient", httpClient);
+    }
+
+    public string DataNodePath { get { return (string)ExtraPackage["DataNodePath"]; } }
+
+    public override void EnsureInput()
+    {
+        string tmp = HttpClient.GetStringAsync(Url).GetAwaiter().GetResult();
+        List<string> items = JsonMiscStuff.GetArrayElementsAsJsonStringsFromText(tmp, DataNodePath);
+        Input = string.Join("\r\n", items);
+    }
+
+}
+
+/// <summary>
+/// Opens an MTG "List" file which has a structure like:
+/// {"object":"list","has_more":false,"data":[{...},{...}]}. It opens the file, 
+/// reads the entire file into memory, extracts the array found at the "data" 
+/// node and stores it as lines of text <see cref="DataSourceInteraction.Input"/>.
+/// </summary>
+public class MTGListFileExtractDSInteraction : DataSourceInteraction
+{
+    public MTGListFileExtractDSInteraction(string filePath) :
+        base(DataSourceType.RawText, null, SourceEnumeration.LazyString)
+    {
+        ExtraPackage.Add("FilePath", filePath);
+        ExtraPackage.Add("DataNodePath", "data");
+    }
+
+    public string FilePath { get { return (string)ExtraPackage["FilePath"]; } }
+    public string DataNodePath { get { return (string)ExtraPackage["DataNodePath"]; } }
+
+    public override void EnsureInput()
+    {
+        string tmp = File.ReadAllText(FilePath);
+        List<string> items = JsonMiscStuff.GetArrayElementsAsJsonStringsFromText(tmp, DataNodePath);
+        Input = string.Join("\r\n", items);
+    }
 }
