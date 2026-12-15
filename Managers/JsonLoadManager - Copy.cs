@@ -83,7 +83,7 @@ public class JsonLoadManager
             //Clear dependent variables
             RootTableModel = null;
 
-            var tableModeler = new JsonTableModeler();
+            var tableModeler = new TableModeler();
             tableModeler.EnableLogging = enableLogging;
             RootTableModel = tableModeler.Parse(jsonObject);
         }
@@ -117,11 +117,11 @@ public class JsonLoadManager
         RootTableModel = null;
 
         //Prime the TableModeler
-        var tableModeler = new JsonTableModeler();
+        var tableModeler = new TableModeler();
         tableModeler.EnableLogging = false;
 
         int cnt = 0;
-        foreach (var line in TextFileLineEnumerator.EnumerateGzTextFileLines(filePath))
+        foreach (var line in SourceEnumeration.GzPagedFile(filePath))
         {
             cnt++;
 

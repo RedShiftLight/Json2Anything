@@ -5,23 +5,32 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Runtime.InteropServices.JavaScript;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Json2Anything.Managers;
 
-public class JsonLoadManager
+/// <summary>
+/// Manages the loading of the data source, 
+/// deserializing it into <see cref="RootJsonObject"/>,
+/// and constructing the <see cref="RootTableModel"/>
+/// with table structure information.
+/// Does not load data rows.
+/// </summary>
+public class TableModelManager
 {
+    public bool EnableLogging { get; private set; }
     public JObject RootJsonObject { get; private set; }
     public TableModel RootTableModel { get; private set; }
-
     public SourceBase SourceBase { get; private set; }
 
     #region Static methods to save the content to a file
     /// <summary>
     /// Saves the content to a file.
     /// </summary>
-    public static void SaveToFile(TextSource source, string filePath)
+    public static void SaveTextToFile(TextSource source, string filePath)
     {
         File.WriteAllText(filePath, source.Text);
     }
@@ -103,13 +112,29 @@ public class JsonLoadManager
     }
 
     /// <summary>
+    /// Downloads the content into a string.
+    /// </summary>
+    public static string DownloadToText(WebSource source)
+    {
+        return source.HttpClient.GetStringAsync(source.Url).GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Downloads the content into a string.
+    /// </summary>
+    public static async Task<string> DownloadToTextAsync(WebSource source, CancellationToken cancellationToken = default)
+    {
+        return await source.HttpClient.GetStringAsync(source.Url, cancellationToken);
+    }
+
+    /// <summary>
     /// Decompress the content to a file.
     /// </summary>
     public static void DecompressGZipToFile(GzFileSource source, string filePath)
     {
         using FileStream sourceStream = File.OpenRead(source.Path);
-        using FileStream destinationStream = File.Create(filePath);
         using GZipStream decompressionStream = new GZipStream(sourceStream, CompressionMode.Decompress);
+        using FileStream destinationStream = File.Create(filePath);
         decompressionStream.CopyTo(destinationStream);
     }
 
@@ -121,8 +146,8 @@ public class JsonLoadManager
         try
         {
             await using FileStream sourceStream = File.OpenRead(source.Path);
-            await using FileStream destinationStream = File.Create(filePath);
             await using GZipStream decompressionStream = new GZipStream(sourceStream, CompressionMode.Decompress);
+            await using FileStream destinationStream = File.Create(filePath);
             await decompressionStream.CopyToAsync(destinationStream, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -134,105 +159,127 @@ public class JsonLoadManager
             throw; // Re-throw so the caller knows the operation was canceled
         }
     }
+
+    /// <summary>
+    /// Decompress the content into a string.
+    /// </summary>
+    public static string DecompressGZipToText(GzFileSource source)
+    {
+        using FileStream sourceStream = File.OpenRead(source.Path);
+        using GZipStream decompressionStream = new GZipStream(sourceStream, CompressionMode.Decompress);
+        using StreamReader reader = new StreamReader(decompressionStream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// Decompress the content into a string.
+    /// </summary>
+    public static async Task<string> DecompressGZipToText(GzFileSource source, CancellationToken cancellationToken = default)
+    {
+        await using FileStream sourceStream = File.OpenRead(source.Path);
+        await using GZipStream decompressionStream = new GZipStream(sourceStream, CompressionMode.Decompress);
+        using StreamReader reader = new StreamReader(decompressionStream);
+        return await reader.ReadToEndAsync(cancellationToken);
+    }
     #endregion
 
-    public JsonLoadManager(SourceBase source)
+    public TableModelManager(SourceBase source, bool enableLogging = false)
     {
         SourceBase = source;
+        EnableLogging = enableLogging;
     }
 
-    public void ClearAllData()
+    public void BuildTableModel()
     {
-        RootJsonObject = null;
-        RootTableModel = null;
+        //Route based on if the data is paged
+        if (SourceBase.IsLazyLoad)
+            BuildLazy();
+        else
+            BuildEager();
     }
 
     /// <summary>
-    /// Convert the json string into json objects.
-    /// This is here so the user can inject a custom HttpClient to the WebSource if special headers are needed.
+    /// Performs the work in two seperate stages.
+    /// First, reads the input data source in one chunk and populates <see cref="RootJsonObject"/>. 
+    /// Second, populates <see cref="RootTableModel"/> based off the data rows found in <see cref="RootJsonObject"/>.
     /// </summary>
-    /// <param name="webSource">Points to the location on the web to get the json.</param>
-
-    public void Convert2JObject()
+    private void BuildEager()
     {
+        //Get the text
+        string jsonText = null;
+        switch (SourceBase.DataSourceType)
+        {
+            case DataSourceType.RawText:
+                jsonText = ((TextSource)SourceBase).Text;
+                break;
+            case DataSourceType.TextFile:
+                jsonText = File.ReadAllText(((FileSource)SourceBase).Path);
+                break;
+            case DataSourceType.GzFile:
+                GzFileSource gzSrc = (GzFileSource)SourceBase;
+                jsonText = DecompressGZipToText(gzSrc);
+                break;
+            case DataSourceType.WebUrl:
+                WebSource webSrc = (WebSource)SourceBase;
+                jsonText = DownloadToText(webSrc);
+                break;
+            default:
+                throw new Exception($"Unknown DataSourceType [{SourceBase.DataSourceType}]");
+        }
+
+        //Convert into the TableModel
         try
         {
-            ClearAllData();
-            JObject tmp = null;
-            switch (SourceBase.DataSourceType)
-            {
-                case JsonDataSourceType.RawText:
-                    tmp = JsonDeserializer.Deserialize((TextSource)SourceBase);
-                    break;
-                case JsonDataSourceType.TextFile:
-                    tmp = JsonDeserializer.Deserialize((FileSource)SourceBase);
-                    break;
-                case JsonDataSourceType.GzFile:
-                    tmp = JsonDeserializer.Deserialize((GzFileSource)SourceBase);
-                    break;
-                case JsonDataSourceType.WebUrl:
-                    tmp = JsonDeserializer.Deserialize((WebSource)SourceBase);
-                    break;
-                default:
-                    break;
-            }
-            RootJsonObject = tmp;
+            RootJsonObject = JsonDeserializer.Deserialize(jsonText);
+            TableModeler tm = new TableModeler(EnableLogging);
+            RootTableModel = tm.Parse(RootJsonObject);
         }
         catch (Exception ex)
         {
-            throw new Exception("Unable to deserialize.", ex);
+            throw new Exception("Unable to construct the TableModel structure.", ex);
         }
     }
 
     /// <summary>
-    /// Convert the json object and all children into a table structure.
+    /// Performs the work as each line of the data source is enumerated.
+    /// For each line, 
+    /// 1. Deserializes the text into a JObject.
+    /// 2. Constructs a temporary <see cref="TableModel"/> for the line of data.
+    /// 3. Merges the table structure of the temporary <see cref="TableModel"/> 
+    /// into <see cref="RootTableModel"/>.
     /// </summary>
-    public void Convert2TableModel(JObject jsonObject, bool enableLogging = false)
+    private void BuildLazy()
     {
-        try
-        {
-            //Clear dependent variables
-            RootTableModel = null;
-
-            var tableModeler = new JsonTableModeler();
-            tableModeler.EnableLogging = enableLogging;
-            RootTableModel = tableModeler.Parse(jsonObject);
-        }
-        catch (Exception ex)
-        {
-            throw new Exception("Unable to convert the json objects into a table structure.", ex);
-        }
-    }
-
-    /// <summary>
-    /// Calls all 4 methods so you don't have to.
-    /// </summary>
-    public void ConvertBoth()
-    {
-        Convert2JObject();
-        Convert2TableModel(RootJsonObject);
-    }
-
-    /// <summary>
-    /// Loading the json data and building the TableModel must be done together
-    /// due to the size of the json data. In this case, it will enumerate each
-    /// line of the file into the JObject, then build/update the TableModel.
-    /// Only Table and Column information is kept. The persister will need to
-    /// enumerate the file again to generare the insert statements.
-    /// </summary>
-    public void ConvertGzFile2TableModel(string filePath)
-    {
+        //Get the NewtonSoft JsonSerializer
         var serializer = JsonSerializer.CreateDefault();
 
-        //Clear dependent variables
-        RootTableModel = null;
-
         //Prime the TableModeler
-        var tableModeler = new JsonTableModeler();
-        tableModeler.EnableLogging = false;
+        TableModeler tm = new TableModeler(EnableLogging);
 
+        //Get the file path or the json text
+        string data = null;
+        switch (SourceBase.DataSourceType)
+        {
+            case DataSourceType.RawText:
+                data = ((TextSource)SourceBase).Text;
+                break;
+            case DataSourceType.TextFile:
+                data = ((FileSource)SourceBase).Path;
+                break;
+            case DataSourceType.GzFile:
+                data = ((GzFileSource)SourceBase).Path;
+                break;
+            case DataSourceType.WebUrl:
+                WebSource webSrc = (WebSource)SourceBase;
+                data = DownloadToText(webSrc);
+                break;
+            default:
+                throw new Exception($"Unknown DataSourceType [{SourceBase.DataSourceType}]");
+        }
+
+        //Loop through the data (be it a file or text)
         int cnt = 0;
-        foreach (var line in TextFileLineEnumerator.EnumerateGzTextFileLines(filePath))
+        foreach (var line in SourceBase.EnumeratorDelegate(data))
         {
             cnt++;
 
@@ -257,7 +304,7 @@ public class JsonLoadManager
             {
                 try
                 {
-                    var model = tableModeler.Parse(jsonObject);
+                    var model = tm.Parse(jsonObject);
                     if (RootTableModel == null)
                         RootTableModel = model;
                     else
@@ -265,7 +312,7 @@ public class JsonLoadManager
                 }
                 catch (Exception ex)
                 {
-                    throw new Exception($"Unable to convert the row# {cnt} json object into a table structure.", ex);
+                    throw new Exception($"Unable to convert row# {cnt} into a table structure.", ex);
                 }
             }
 

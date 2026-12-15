@@ -105,20 +105,20 @@ class Program
 
                 Console.WriteLine($"Testing File: {filePath}");
 
-                JsonLoadManager jsonLoadManager = null;
+                TableModelManager jsonLoadManager = null;
                 if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
-                    jsonLoadManager = new JsonLoadManager(new GzFileSource(filePath));
+                    jsonLoadManager = new TableModelManager(GzFileSource.GzPaged(filePath));
                 else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
-                    jsonLoadManager = new JsonLoadManager(FileSource.FileSourcePaged(filePath));
+                    jsonLoadManager = new TableModelManager(FileSource.Paged(filePath));
                 else
-                    jsonLoadManager = new JsonLoadManager(new TextSource(filePath));
+                    jsonLoadManager = new TableModelManager(TextSource.OneChunk(filePath));
 
-                Console.WriteLine("\tGetting JObject...");
-                jsonLoadManager.Convert2JObject();
+                Console.WriteLine("\tDeserializing data and constructing TableModel...");
+                jsonLoadManager.BuildTableModel();
 
-                Console.WriteLine("\tBuilding Schema...");
-                jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject, false);
-
+                //I am here - pass in the LoadManager instance so the persister can
+                //read the roottablemodel and the enumerator
+                //Then i wont need a second method for onDemand
                 if (sqlPersister != null)
                 {
                     Console.WriteLine("\tConstructing table structure...");
@@ -178,13 +178,13 @@ class Program
         if (!File.Exists(filePath))
             throw new ArgumentOutOfRangeException(nameof(filePath), $"File not found at: {filePath}");
 
-        JsonLoadManager jsonLoadManager = null;
+        TableModelManager jsonLoadManager = null;
         if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
-            jsonLoadManager = new JsonLoadManager(new GzFileSource(filePath));
+            jsonLoadManager = new TableModelManager(new GzFileSource(filePath));
         else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
-            jsonLoadManager = new JsonLoadManager(FileSource.FileSourcePaged(filePath));
+            jsonLoadManager = new TableModelManager(FileSource.Paged(filePath));
         else
-            jsonLoadManager = new JsonLoadManager(new TextSource(filePath));
+            jsonLoadManager = new TableModelManager(new TextSource(filePath));
 
         try
         {
@@ -227,14 +227,14 @@ class Program
         httpClient.DefaultRequestHeaders.Add("User-Agent", "Json2AnythingTest");
         httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
 
-        JsonLoadManager jsonLoadManager = null;
+        TableModelManager jsonLoadManager = null;
         if (string.IsNullOrEmpty(saveToFilePath))
-            jsonLoadManager = new JsonLoadManager(new WebSource(url, httpClient));
+            jsonLoadManager = new TableModelManager(new WebSource(url, httpClient));
         else
         {
             WebSource ws = new WebSource(url, httpClient);
-            JsonLoadManager.DownloadToFile(ws, saveToFilePath);
-            jsonLoadManager = new JsonLoadManager(FileSource.FileSourceAllInOne(saveToFilePath));
+            TableModelManager.DownloadToFile(ws, saveToFilePath);
+            jsonLoadManager = new TableModelManager(FileSource.OneChunk(saveToFilePath));
         }
 
         try

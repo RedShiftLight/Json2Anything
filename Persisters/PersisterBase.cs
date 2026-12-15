@@ -45,14 +45,14 @@ public interface IPersister
     /// Generates the table rows and populates the
     /// <see cref="TableContents"/> property.
     /// Opens the file for reading and operates on one complete top level object at a time.
-    /// Calls <see cref="OnDemandEnumerator"/> for each complete top level object.
+    /// Calls <see cref="SourceEnumerator"/> for each complete top level object.
     /// </summary>
     /// <param name="mainTable">Used as the model for making the data rows in the tables.</param>
     /// <param name="targetPath">The path to the file or whatever that will be opened 
-    /// by the <see cref="OnDemandEnumerator"/>.</param>
+    /// by the <see cref="SourceEnumerator"/>.</param>
     /// <param name="targetEnumerator">The method to call which will read blocks of text from the target.</param>
     /// <param name="outputMaker">The custom method that returns a StringBuilder with the desired output.</param>
-    void GenerateOnDemandTableContents(TableModel mainTable, string targetPath, OnDemandEnumerator targetEnumerator);
+    void GenerateOnDemandTableContents(TableModel mainTable, string targetPath, SourceEnumerator targetEnumerator);
 
     /// <summary>
     /// Generates the text for the table structure to be put into the StringBuilder.
@@ -97,7 +97,7 @@ public abstract class PersisterBase : IPersister
         TableContents = tmp;
         return tmp;
     }
-    public void GenerateOnDemandTableContents(TableModel mainTable, string targetPath, OnDemandEnumerator targetEnumerator)
+    public void GenerateOnDemandTableContents(TableModel mainTable, string targetPath, SourceEnumerator targetEnumerator)
     {
         try
         {
@@ -107,7 +107,7 @@ public abstract class PersisterBase : IPersister
             var serializer = JsonSerializer.CreateDefault();
 
             //Need the TableModeler to parse the JObject into the TableModel
-            var tableModeler = new JsonTableModeler();
+            var tableModeler = new TableModeler();
             tableModeler.EnableLogging = false;
 
             //Start with an empty set of data in all tables and reset all row identities.

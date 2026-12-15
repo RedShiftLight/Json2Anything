@@ -9,10 +9,10 @@ using System.Xml;
 
 namespace Json2Anything.Tools;
 
-internal class JsonTableModeler
+internal class TableModeler
 {
     private const string ROOT = "root";
-    public bool EnableLogging { get; set; } = false;
+    public bool EnableLogging { get; set; }
     private int _indentLevel = 0;
     private void Indent()
     {
@@ -36,6 +36,11 @@ internal class JsonTableModeler
     }
 
     private TableModel _rootTable;
+
+    public TableModeler(bool enableLogging)
+    {
+        EnableLogging = enableLogging;
+    }
 
     /// <summary>
     /// Kicks off all the work to generate the table structure.
