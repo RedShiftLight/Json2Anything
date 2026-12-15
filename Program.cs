@@ -1,5 +1,4 @@
-﻿using Json2Anything.Managers;
-using Json2Anything.Persisters;
+﻿using Json2Anything.Persisters;
 using Json2Anything.Tools;
 using System;
 using System.Collections.Generic;
@@ -38,7 +37,7 @@ class Program
         //fileName = @"ArrayWithHighlyNestedObjects4.json"; //Every property on first node is an array
         //fileName = @"Menu.json";
         //fileName = @"NestedObject.json";
-        //fileName = @"NestedArray.json"; // supposed to throw an exception from JsonLoadManager
+        //fileName = @"NestedArray.json"; // supposed to throw an exception from ModelManager
         //fileName = @"NestedStructures.json";
         //fileName = @"PathConstructor.json";
         //fileName = @"sales.json";
@@ -104,38 +103,31 @@ class Program
                 }
 
                 Console.WriteLine($"Testing File: {filePath}");
-
-                TableModelManager jsonLoadManager = null;
-                if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
-                    jsonLoadManager = new TableModelManager(GzFileSource.GzPaged(filePath));
-                else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
-                    jsonLoadManager = new TableModelManager(FileSource.Paged(filePath));
-                else
-                    jsonLoadManager = new TableModelManager(TextSource.OneChunk(filePath));
+                TableModelManager modelManager = GetTableModelManager(filePath);
 
                 Console.WriteLine("\tDeserializing data and constructing TableModel...");
-                jsonLoadManager.BuildTableModel();
+                modelManager.LoadStructure();
 
-                //I am here - pass in the LoadManager instance so the persister can
-                //read the roottablemodel and the enumerator
-                //Then i wont need a second method for onDemand
                 if (sqlPersister != null)
                 {
+                    sqlPersister.ModelManager = modelManager;
+
                     Console.WriteLine("\tConstructing table structure...");
-                    sqlPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
+                    sqlPersister.OutputStructures();
 
                     Console.WriteLine("\tConstructing table content...");
-                    sqlPersister.GeneratePreLoadedTableContents(jsonLoadManager.RootTableModel);
+                    sqlPersister.OutputContents();
                 }
 
                 if (fdfPersister != null)
                 {
+                    fdfPersister.ModelManager = modelManager;
+
                     Console.WriteLine("\tConstructing table structure...");
-                    fdfPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
+                    fdfPersister.OutputStructures();
 
                     Console.WriteLine("\tConstructing table content...");
-                    fdfPersister.GenerateOnDemandTableContents(jsonLoadManager.RootTableModel,
-                        filePath, jsonLoadManager.SourceBase.EnumeratorDelegate);
+                    fdfPersister.OutputContents();
                 }
 
                 Console.WriteLine("Test File PASSED.");
@@ -178,37 +170,33 @@ class Program
         if (!File.Exists(filePath))
             throw new ArgumentOutOfRangeException(nameof(filePath), $"File not found at: {filePath}");
 
-        TableModelManager jsonLoadManager = null;
-        if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
-            jsonLoadManager = new TableModelManager(new GzFileSource(filePath));
-        else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
-            jsonLoadManager = new TableModelManager(FileSource.Paged(filePath));
-        else
-            jsonLoadManager = new TableModelManager(new TextSource(filePath));
+        TableModelManager modelManager = GetTableModelManager(filePath);
 
         try
         {
             Console.WriteLine($"Testing File: {filePath}");
-            jsonLoadManager.Convert2JObject();
-            jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject, true);
+            modelManager.LoadStructure();
 
             if (sqlPersister != null)
             {
-                sqlPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
-                ShowOutput(sqlPersister.TableStructures);
+                sqlPersister.ModelManager = modelManager;
 
-                sqlPersister.GeneratePreLoadedTableContents(jsonLoadManager.RootTableModel);
-                ShowOutput(sqlPersister.TableContents);
+                sqlPersister.OutputStructures();
+                ShowOutput(sqlPersister.StructuresOutput);
+
+                sqlPersister.OutputContents();
+                ShowOutput(sqlPersister.ContentsOutput);
             }
 
             if (fdfPersister != null)
             {
-                fdfPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
-                ShowOutput(sqlPersister.TableStructures);
+                fdfPersister.ModelManager = modelManager;
 
-                fdfPersister.GenerateOnDemandTableContents(jsonLoadManager.RootTableModel,
-                    filePath, jsonLoadManager.SourceBase.EnumeratorDelegate);
-                ShowOutput(fdfPersister.TableContents);
+                fdfPersister.OutputStructures();
+                ShowOutput(sqlPersister.StructuresOutput);
+
+                fdfPersister.OutputContents();
+                ShowOutput(fdfPersister.ContentsOutput);
             }
 
             Console.WriteLine("SingleFile test PASSED.");
@@ -227,38 +215,44 @@ class Program
         httpClient.DefaultRequestHeaders.Add("User-Agent", "Json2AnythingTest");
         httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
 
-        TableModelManager jsonLoadManager = null;
+        TableModelManager modelManager = null;
         if (string.IsNullOrEmpty(saveToFilePath))
-            jsonLoadManager = new TableModelManager(new WebSource(url, httpClient));
+        {
+            var wdsi = new WebDataSourceInteraction(url, SourceEnumeration.EagerString, httpClient);
+            modelManager = new TableModelManager(wdsi, true);
+        }
         else
         {
-            WebSource ws = new WebSource(url, httpClient);
-            TableModelManager.DownloadToFile(ws, saveToFilePath);
-            jsonLoadManager = new TableModelManager(FileSource.OneChunk(saveToFilePath));
+            zzNotSure.DownloadToFile(url, httpClient, saveToFilePath);
+            var dsi = new DataSourceInteraction(DataSourceType.TextFile, saveToFilePath, SourceEnumeration.EagerFile);
+            modelManager = new TableModelManager(dsi);
         }
 
         try
         {
             Console.WriteLine($"Testing Scryfall URL: {url}");
-            jsonLoadManager.Convert2JObject();
-            jsonLoadManager.Convert2TableModel(jsonLoadManager.RootJsonObject);
+            modelManager.LoadStructure();
 
             if (sqlPersister != null)
             {
-                sqlPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
-                ShowOutput(sqlPersister.TableStructures);
+                sqlPersister.ModelManager = modelManager;
 
-                sqlPersister.GeneratePreLoadedTableContents(jsonLoadManager.RootTableModel);
-                ShowOutput(sqlPersister.TableContents);
+                sqlPersister.OutputStructures();
+                ShowOutput(sqlPersister.StructuresOutput);
+
+                sqlPersister.OutputContents();
+                ShowOutput(sqlPersister.ContentsOutput);
             }
 
             if (fdfPersister != null)
             {
-                fdfPersister.GenerateTableStructures(jsonLoadManager.RootTableModel);
-                ShowOutput(fdfPersister.TableStructures);
+                fdfPersister.ModelManager = modelManager;
 
-                fdfPersister.GeneratePreLoadedTableContents(jsonLoadManager.RootTableModel);
-                ShowOutput(fdfPersister.TableContents);
+                fdfPersister.OutputStructures();
+                ShowOutput(fdfPersister.StructuresOutput);
+
+                fdfPersister.OutputContents();
+                ShowOutput(fdfPersister.ContentsOutput);
             }
 
             Console.WriteLine("Scryfall URL test PASSED.");
@@ -270,6 +264,23 @@ class Program
         }
 
         Console.WriteLine();
+    }
+
+    static TableModelManager GetTableModelManager(string filePath)
+    {
+        TableModelManager modelManager = null;
+        var x = new DataSourceInteraction(DataSourceType.GzFile, filePath, SourceEnumeration.LazyGzFile);
+        var y = new DataSourceInteraction(DataSourceType.TextFile, filePath, SourceEnumeration.LazyFile);
+        var z = new DataSourceInteraction(DataSourceType.TextFile, filePath, SourceEnumeration.EagerFile);
+
+        if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
+            modelManager = new TableModelManager(x);
+        else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
+            modelManager = new TableModelManager(y);
+        else
+            modelManager = new TableModelManager(z);
+
+        return modelManager;
     }
 
     private static void ShowOutput(Dictionary<string, StringBuilder> outputData)

@@ -91,7 +91,7 @@ public class TableModel
         }
     }
 
-    public void AbsorbModelStructure(TableModel otherTableModel)
+    public void AbsorbModelStructure(TableModel otherTableModel, int dataRowCount)
     {
         foreach (TableColumn otherColumn in otherTableModel.Columns)
         {
@@ -115,12 +115,12 @@ public class TableModel
             }
             else
             {
-                myChildTable.AbsorbModelStructure(otherChildTable.Value);
+                myChildTable.AbsorbModelStructure(otherChildTable.Value, dataRowCount);
             }
         }
     }
 
-    public void OverwriteRowData(TableModel otherTableModel)
+    public void OverwriteRowData(TableModel otherTableModel, int dataRowCount)
     {
         PurgeAllRows(false);
         foreach (TableRow otherRow in otherTableModel.Rows)
@@ -137,7 +137,7 @@ public class TableModel
             }
             else
             {
-                myChildTable.OverwriteRowData(otherChildTable.Value);
+                myChildTable.OverwriteRowData(otherChildTable.Value, dataRowCount);
             }
         }
     }

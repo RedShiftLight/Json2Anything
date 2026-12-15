@@ -6,7 +6,7 @@ namespace Json2Anything.Persisters;
 
 public class OraclePersister : PersisterBase
 {
-    public override StringBuilder MakeTableStructureOutput(TableModel mainTable, int textBlockCount)
+    public override StringBuilder MakeStructureOutput(TableModel mainTable, int textBlockCount)
     {
         StringBuilder sb = new StringBuilder();
         sb.AppendFormat("------------ Table Definiton: \"{0}\" ------------", mainTable.TableName);
@@ -31,7 +31,7 @@ public class OraclePersister : PersisterBase
         return sb;
     }
 
-    public override StringBuilder MakeTableContentOutput(TableModel mainTable, int textBlockCount)
+    public override StringBuilder MakeContentOutput(TableModel mainTable, int textBlockCount)
     {
         StringBuilder sb = new StringBuilder();
         sb.AppendFormat("------------ Table Data: \"{0}\" - Rows: ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);

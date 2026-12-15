@@ -7,7 +7,7 @@ namespace Json2Anything.Persisters;
 
 public class SqlitePersister : PersisterBase
 {
-    public override StringBuilder MakeTableStructureOutput(TableModel mainTable, int textBlockCount)
+    public override StringBuilder MakeStructureOutput(TableModel mainTable, int textBlockCount)
     {
         StringBuilder sb = new StringBuilder();
         sb.AppendLine($"------------ Table Definition: \"{mainTable.TableName}\" ------------");
@@ -38,7 +38,7 @@ public class SqlitePersister : PersisterBase
         return sb;
     }
 
-    public override StringBuilder MakeTableContentOutput(TableModel mainTable, int textBlockCount)
+    public override StringBuilder MakeContentOutput(TableModel mainTable, int textBlockCount)
     {
         StringBuilder sb = new StringBuilder();
         sb.AppendFormat("------------ Table Data: \"{0}\" - Rows: ({1}) ------------", mainTable.TableName, mainTable.Rows.RowCount);

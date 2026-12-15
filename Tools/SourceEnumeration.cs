@@ -1,13 +1,8 @@
-﻿using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Json2Anything.Tools;
 
@@ -22,53 +17,21 @@ public enum DataSourceType { RawText, TextFile, GzFile, WebUrl }
 
 public static class SourceEnumeration
 {
-    /*  I may not need these properties
-    /// <summary>
-    /// Returns <see cref="OneChunkString"/>.
-    /// Reads the entire text all at once.
-    /// Doesn't actually enumerate anything, but it matches the required signature.
-    /// </summary>
-    public static SourceEnumerator OneChunkStringEnumerator { get { return SourceEnumeration.OneChunkString; } }
-
-    /// <summary>
-    /// Returns <see cref="PagedString"/>.
-    /// Reads each line of the text and returns one line at a time.
-    /// </summary>
-    public static SourceEnumerator PagedStringEnumerator { get { return SourceEnumeration.PagedString; } }
-
-    /// <summary>
-    /// Returns <see cref="OneChunkFile"/>.
-    /// Reads an entire text file and returns all of it at once.
-    /// Doesn't actually enumerate anything, but it matches the required signature.
-    /// </summary>
-    public static SourceEnumerator OneChunkFileEnumerator { get { return SourceEnumeration.OneChunkFile; } }
-
-    /// <summary>
-    /// Returns <see cref="PagedFile"/>.
-    /// Reads a text file and returns one line at a time.
-    /// </summary>
-    public static SourceEnumerator PagedFileEnumerator { get { return SourceEnumeration.PagedFile; } }
-
-    /// <summary>
-    /// Returns <see cref="GzPagedFile"/>.
-    /// Reads a Gzip file and returns one line at a time.
-    /// </summary>
-    public static SourceEnumerator GzPagedFileEnumerator { get { return SourceEnumeration.GzPagedFile; } }
-    */
-
     /// <summary>
     /// Returns the entire string in one chunk.
-    /// Doesn't actually enumerate anything, but it matches the required signature.
+    /// It only enumerates one time, but it matches the required signature.
     /// </summary>
-    public static IEnumerable<string> OneChunkString(string text)
+    public static IEnumerable<string> EagerString(string text)
     {
         yield return text;
     }
 
     /// <summary>
     /// Returns the text one line at a time.
+    /// Since the string is already loaded into memory, the use of this
+    /// method might only be know which row is getting processed.
     /// </summary>
-    public static IEnumerable<string> PagedString(string text)
+    public static IEnumerable<string> LazyString(string text)
     {
         foreach (ReadOnlySpan<char> line in text.EnumerateLines())
         {
@@ -78,17 +41,20 @@ public static class SourceEnumeration
 
     /// <summary>
     /// Reads an entire text file and returns all of it at once.
-    /// Doesn't actually enumerate anything, but it matches the required signature.
+    /// It only enumerates one time, but it matches the required signature.
+    /// Good for small to medium size files.
     /// </summary>
-    public static IEnumerable<string> OneChunkFile(string filePath)
+    public static IEnumerable<string> EagerFile(string filePath)
     {
         yield return File.ReadAllText(filePath);
     }
 
     /// <summary>
     /// Reads a text file and returns one line at a time.
+    /// Only works with jsonl files or if the json is all in one line.
+    /// Formatted json will cause Exceptions when deserializing the text.
     /// </summary>
-    public static IEnumerable<string> PagedFile(string filePath)
+    public static IEnumerable<string> LazyFile(string filePath)
     {
         using var reader = new StreamReader(filePath);
 
@@ -100,9 +66,26 @@ public static class SourceEnumeration
     }
 
     /// <summary>
-    /// Reads a Gzip file and returns one line at a time.
+    /// Reads a Gzip file and returns all of it at once.
+    /// It only enumerates one time, but it matches the required signature.
+    /// Think twice before using this method!
+    /// Since Gz files are generally large, the use of this method has the
+    /// potential to consume much more memory than <see cref="LazyGzFile"/>.
     /// </summary>
-    public static IEnumerable<string> GzPagedFile(string filePath)
+    public static IEnumerable<string> EagerGzFile(string filePath)
+    {
+        using FileStream sourceStream = File.OpenRead(filePath);
+        using GZipStream decompressionStream = new GZipStream(sourceStream, CompressionMode.Decompress);
+        using StreamReader reader = new StreamReader(decompressionStream);
+        yield return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// Reads a Gzip file and returns one line at a time.
+    /// Only works with jsonl.gz files or if the json is all in one line.
+    /// Formatted json will cause Exceptions when deserializing the text.
+    /// </summary>
+    public static IEnumerable<string> LazyGzFile(string filePath)
     {
         using var fileStream = new FileStream(
             filePath, FileMode.Open, FileAccess.Read,
@@ -119,119 +102,61 @@ public static class SourceEnumeration
     }
 }
 
-#region Data Sources
-public abstract class SourceBase
+/// <summary>
+/// Defines the data source and how to interact with it.
+/// </summary>
+/// <example>
+///     var x = new <see cref="DataSourceInteraction"/><<see cref="DataSourceType"/>>(<see cref="DataSourceType.GzFile"/>)
+///     x.Initialize("myFilePath.jsonl.gz", <see cref="SourceEnumeration.LazyGzFile"/>)
+/// </example>
+public class DataSourceInteraction
 {
-    public SourceEnumerator EnumeratorDelegate { get; set; }
-    public DataSourceType DataSourceType { get; set; }
-    
+    public DataSourceType SourceType { get; }
+    public string Input { get; protected set; }
+    public SourceEnumerator Enumerator { get; private set; }
+    public Dictionary<string, object> ExtraPackage { get; set; }
+    public DataSourceInteraction(DataSourceType sourceType, string input, SourceEnumerator enumerator)
+    {
+        SourceType = sourceType;
+        Input = input;
+        Enumerator = enumerator;
+    }
+
     /// <summary>
-    /// Indicates if the <see cref="EnumeratorDelegate"/>
-    /// performs lazy loading (line by line)
-    /// or eager loadiing (all at once).
+    /// This method is called by <see cref="TableModelManager"/> to provide
+    /// the ability of the derrived class to perform work before the 
+    /// <see cref="DataSourceInteraction.Input"/> property is accessed 
+    /// by the <see cref="DataSourceInteraction.Enumerator"/>.
     /// </summary>
-    public bool IsLazyLoad { get; set; }
-
-    protected SourceBase(SourceEnumerator enumerator, bool isLazyLoad)
-    {
-        EnumeratorDelegate = enumerator;
-        IsLazyLoad = isLazyLoad;
-    }
+    /// <example>The derrived class may need to download something before enumerating.
+    /// It is a way to put off work until needed.</example>
+    public virtual void EnsureInput() { }
 }
 
-/// <summary>
-/// Use this when providing a string of json
-/// </summary>
-public class TextSource : SourceBase
+public class WebDataSourceInteraction : DataSourceInteraction
 {
-    public static TextSource Paged(string filePath)
+    public WebDataSourceInteraction(string url, SourceEnumerator enumerator, HttpClient client) : base(DataSourceType.WebUrl, null, enumerator)
     {
-        return new TextSource(filePath, SourceEnumeration.PagedString, true);
+        ExtraPackage.Add("URL", url);
+
+        if (client == null)
+            ExtraPackage.Add("Client", new HttpClient());
+        else
+            ExtraPackage.Add("Client", client);
     }
 
-    public static TextSource OneChunk(string filePath)
+    public HttpClient Client
     {
-        return new TextSource(filePath, SourceEnumeration.OneChunkString, false);
+        get
+        {
+            return (HttpClient)ExtraPackage["Client"];
+        }
     }
 
-    public string Text { get; set; }
-
-    private TextSource(string jsonText, SourceEnumerator enumerator, bool isLazyLoad) : base(enumerator, isLazyLoad)
+    public override void EnsureInput()
     {
-        DataSourceType = DataSourceType.TextFile;
-        Text = jsonText;
+        HttpClient client = (HttpClient)ExtraPackage["HttpClient"];
+        Input = client.GetStringAsync((string)ExtraPackage["URL"]).GetAwaiter().GetResult();
     }
+
 }
-
-/// <summary>
-/// Use this when providiing a path to a json file.
-/// </summary>
-public class FileSource : SourceBase
-{
-    public static FileSource Paged(string filePath)
-    {
-        return new FileSource(filePath, SourceEnumeration.PagedFile, true);
-    }
-
-    public static FileSource OneChunk(string filePath)
-    {
-        return new FileSource(filePath, SourceEnumeration.OneChunkFile, false);
-    }
-
-    public string Path { get; set; }
-
-    private FileSource(string filePath, SourceEnumerator enumerator, bool isLazyLoad) : base(enumerator, isLazyLoad)
-    {
-        DataSourceType = DataSourceType.TextFile;
-        Path = filePath;
-    }
-}
-
-/// <summary>
-/// Use this when providiing a path to a Gz compressed json file.
-/// </summary>
-public class GzFileSource : SourceBase
-{
-    public static GzFileSource GzPaged(string filePath)
-    {
-        return new GzFileSource(filePath, SourceEnumeration.GzPagedFile, true);
-    }
-
-    public static GzFileSource GzOneChunk(string filePath)
-    {
-        return new GzFileSource(filePath, SourceEnumeration.OneChunkFile, false);
-    }
-
-    public string Path { get; set; }
-
-    private GzFileSource(string filePath, SourceEnumerator enumerator, bool isLazyLoad) : base(enumerator, isLazyLoad)
-    {
-        DataSourceType = DataSourceType.GzFile;
-        Path = filePath;
-    }
-}
-
-/// <summary>
-/// Use this when providing a url to use to fetch the json
-/// </summary>
-public class WebSource : SourceBase
-{
-    public static WebSource Paged(string filePath)
-    {
-        return new WebSource(filePath, SourceEnumeration.PagedFile, true);
-    }
-
-    public static WebSource OneChunk(string filePath)
-    {
-        return new WebSource(filePath, SourceEnumeration.OneChunkFile, false);
-    }
-
-    public string Url { get; set; }
-    public HttpClient HttpClient { get; set; } = new HttpClient();
-    private WebSource(string url, SourceEnumerator enumerator, bool isLazyLoad) : base(enumerator, isLazyLoad)
-    {
-        DataSourceType = DataSourceType.WebUrl;
-        Url = url;
-    }
-}
-#endregion

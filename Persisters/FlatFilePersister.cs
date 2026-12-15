@@ -9,7 +9,7 @@ namespace Json2Anything.Persisters;
 public class FlatFilePersister : PersisterBase
 {
     public FlatFileConfig Config { get; set; }
-    public override StringBuilder MakeTableStructureOutput(TableModel mainTable, int textBlockCount)
+    public override StringBuilder MakeStructureOutput(TableModel mainTable, int textBlockCount)
     {
         FlatFileWriter w = new FlatFileWriter(Config);
 
@@ -19,7 +19,7 @@ public class FlatFilePersister : PersisterBase
         var sb = w.GetFileContents();
         return sb;
     }
-    public override StringBuilder MakeTableContentOutput(TableModel mainTable, int textBlockCount)
+    public override StringBuilder MakeContentOutput(TableModel mainTable, int textBlockCount)
     {
         FlatFileWriter w = new FlatFileWriter(Config);
 

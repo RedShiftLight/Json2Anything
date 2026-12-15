@@ -12,63 +12,47 @@ namespace Json2Anything.Persisters;
 /// <summary>
 /// The persister reads the <see cref="TableModel"/> and creates definitions 
 /// and content for each table. Results are fetched by the properties 
-/// <see cref="TableStructures"/> and <see cref="TableContents"/>.
+/// <see cref="StructuresOutput"/> and <see cref="ContentsOutput"/>.
 /// </summary>
 public interface IPersister
 {
+    TableModelManager ModelManager { get; set; }
+
     /// <summary>
     /// Gets or sets the structure for the tables
     /// </summary>
-    Dictionary<string, StringBuilder> TableStructures { get; set; }
+    Dictionary<string, StringBuilder> StructuresOutput { get; set; }
 
     /// <summary>
     /// Gets or sets the rows for the tabls
     /// </summary>
-    Dictionary<string, StringBuilder> TableContents { get; set; }
+    Dictionary<string, StringBuilder> ContentsOutput { get; set; }
 
     /// <summary>
     /// Generates the table structures for all tables and populates the
-    /// <see cref="TableStructures"/> property.
-    /// Also returns it if you prefer.
+    /// <see cref="StructuresOutput"/> property.
     /// </summary>
-    Dictionary<string, StringBuilder> GenerateTableStructures(TableModel mainTable);
+    void OutputStructures();
 
     /// <summary>
-    /// Generates the table rows for all tables from data that is already 
-    /// in the <see cref="TableModel"/>. 
-    /// Populates the <see cref="TableContents"/> property.
-    /// Returns the <see cref="TableContents"/> property.
+    /// Generates the table rows and populates the <see cref="ContentsOutput"/> property.
     /// </summary>
-    Dictionary<string, StringBuilder> GeneratePreLoadedTableContents(TableModel mainTable);
-
-    /// <summary>
-    /// Generates the table rows and populates the
-    /// <see cref="TableContents"/> property.
-    /// Opens the file for reading and operates on one complete top level object at a time.
-    /// Calls <see cref="SourceEnumerator"/> for each complete top level object.
-    /// </summary>
-    /// <param name="mainTable">Used as the model for making the data rows in the tables.</param>
-    /// <param name="targetPath">The path to the file or whatever that will be opened 
-    /// by the <see cref="SourceEnumerator"/>.</param>
-    /// <param name="targetEnumerator">The method to call which will read blocks of text from the target.</param>
-    /// <param name="outputMaker">The custom method that returns a StringBuilder with the desired output.</param>
-    void GenerateOnDemandTableContents(TableModel mainTable, string targetPath, SourceEnumerator targetEnumerator);
+    void OutputContents();
 
     /// <summary>
     /// Generates the text for the table structure to be put into the StringBuilder.
     /// </summary>
     /// <param name="mainTable">The data to parse to create the text.</param>
     /// <param name="textBlockCount">If processing blocks of text on demand, provides a block number.</param>
-    StringBuilder MakeTableStructureOutput(TableModel mainTable, int textBlockCount);
+    StringBuilder MakeStructureOutput(TableModel mainTable, int textBlockCount);
 
     /// <summary>
     /// Generates the text for the table rows to be put into the StringBuilder.
     /// </summary>
     /// <param name="mainTable">The data to parse to create the text.</param>
     /// <param name="textBlockCount">If processing blocks of text on demand, provides a block number.</param>
-    StringBuilder MakeTableContentOutput(TableModel mainTable, int textBlockCount);
+    StringBuilder MakeContentOutput(TableModel mainTable, int textBlockCount);
 }
-
 
 /// <summary>
 /// The custom method that will return a StringBuilder with the desired text.
@@ -80,95 +64,41 @@ delegate StringBuilder OutputMaker(TableModel mainTable, int textBlockCount);
 public abstract class PersisterBase : IPersister
 {
     #region IPersister implementation
-    public Dictionary<string, StringBuilder> TableStructures { get; set; }
-    public Dictionary<string, StringBuilder> TableContents { get; set; }
+    public TableModelManager ModelManager { get; set; }
+    public Dictionary<string, StringBuilder> StructuresOutput { get; set; }
+    public Dictionary<string, StringBuilder> ContentsOutput { get; set; }
 
-    public Dictionary<string, StringBuilder> GenerateTableStructures(TableModel mainTable)
+    public void OutputStructures()
     {
+        //Not desired situation, but at least it will work.
+        //The user may want to call ModelManager.LoadStructure at an earlier stage.
+        if (ModelManager.RootTableModel == null) ModelManager.LoadStructure();
+
+        //No callback needed for this operation.
+        //This is because the entire structure must be built before making the output.
         var tmp = new Dictionary<string, StringBuilder>();
-        RecurseThroughTableModel(mainTable, tmp, MakeTableStructureOutput, 0);
-        TableStructures = tmp;
-        return tmp;
+        RecurseThroughTableModel(ModelManager.RootTableModel, tmp, MakeStructureOutput, 0);
+        StructuresOutput = tmp;
     }
-    public Dictionary<string, StringBuilder> GeneratePreLoadedTableContents(TableModel mainTable)
+
+    public void OutputContents()
     {
-        var tmp = new Dictionary<string, StringBuilder>();
-        RecurseThroughTableModel(mainTable, tmp, MakeTableContentOutput, 0);
-        TableContents = tmp;
-        return tmp;
-    }
-    public void GenerateOnDemandTableContents(TableModel mainTable, string targetPath, SourceEnumerator targetEnumerator)
-    {
-        try
-        {
-            //Start with a fresh dictionary
-            var tmp = new Dictionary<string, StringBuilder>();
+        //Not desired situation, but at least it will work.
+        //The user may want to call ModelManager.LoadStructure at an earlier stage.
+        if (ModelManager.RootTableModel == null) ModelManager.LoadStructure();
 
-            var serializer = JsonSerializer.CreateDefault();
-
-            //Need the TableModeler to parse the JObject into the TableModel
-            var tableModeler = new TableModeler();
-            tableModeler.EnableLogging = false;
-
-            //Start with an empty set of data in all tables and reset all row identities.
-            mainTable.PurgeAllRows(true);
-
-            int textBlockCount = 0;
-            foreach (var line in targetEnumerator(targetPath))
-            {
-                textBlockCount++;
-
-                //Don't process empty lines
-                if (String.IsNullOrWhiteSpace(line)) continue;
-
-                /*  The default JsonTextReader and JObject.Parse() have 2 settings to understand...
-                 *  1. DateParseHandling = DateParseHandling.DateTime:
-                 *     Automatically converts ISO-formatted strings (like "2026-12-12T04:30:00Z") 
-                 *     into DateTime values instead of keeping them as string.
-                 *  2. FloatParseHandling = FloatParseHandling.Double: 
-                 *     Parses all floating-point numbers as 64-bit double values rather than decimal, 
-                 *     which can lose precision on high-precision numbers.
-                 *     
-                 *  Add this if you don't want the defaults.
-                 *   {
-                 *       DateParseHandling = DateParseHandling.None,     // Keeps date strings as raw strings
-                 *       FloatParseHandling = FloatParseHandling.Decimal // Preserves exact decimal precision
-                 *   };
-                */
-
-                var jsonReader = new JsonTextReader(new StringReader(line));
-                JObject jsonObject = serializer.Deserialize<JObject>(jsonReader);
-                if (jsonObject != null)
-                {
-                    try
-                    {
-                        //Put the JObject into the existing mainTable
-                        tableModeler.Parse(jsonObject, mainTable);
-
-                        //Append to the values in the dictionary.
-                        RecurseThroughTableModel(mainTable, tmp, MakeTableContentOutput, textBlockCount);
-
-                        //Clear out the data in the tables, but don't lose the row identities
-                        mainTable.PurgeAllRows(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new Exception($"Unable to convert the row# {textBlockCount} json object into table contents.", ex);
-                    }
-                }
-
-                if (textBlockCount % 1000 == 0)
-                {
-                    Console.WriteLine($"Processed {textBlockCount} lines of unknown amount");
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            throw new Exception("Error while looping through file objects.", ex);
-        }
+        //This methid requires a callback because it enumerates the input data.
+        //When the data is loaded, this callback will write the output to the property.
+        ModelManager.LoadData(SaveContentToOutput);
     }
     #endregion
+
+    private void SaveContentToOutput(TableModel model, int dataRowCount)
+    {
+        var tmp = new Dictionary<string, StringBuilder>();
+        RecurseThroughTableModel(ModelManager.RootTableModel, tmp, MakeContentOutput, dataRowCount);
+        ContentsOutput = tmp;
+    }
 
     private void RecurseThroughTableModel(TableModel mainTable, Dictionary<string, StringBuilder> output,
         OutputMaker outputMaker, int textBlockCount)
@@ -193,7 +123,7 @@ public abstract class PersisterBase : IPersister
         }
     }
 
-    public abstract StringBuilder MakeTableStructureOutput(TableModel mainTable, int textBlockCount);
+    public abstract StringBuilder MakeStructureOutput(TableModel mainTable, int textBlockCount);
 
-    public abstract StringBuilder MakeTableContentOutput(TableModel mainTable, int textBlockCount);
+    public abstract StringBuilder MakeContentOutput(TableModel mainTable, int textBlockCount);
 }
