@@ -38,6 +38,7 @@ class Program
         //fileName = @"ArrayWithHighlyNestedObjects3.json"; //1st node of 1st object is an array, then a string property, then another array
         //fileName = @"ArrayWithHighlyNestedObjects4.json"; //Every property on first node is an array
         //fileName = @"Menu.json";
+        //fileName = @"MultipleRootObjects.json"; //No exception, but fails to load all the objects. Gets only the 1st.
         //fileName = @"NestedObject.json";
         //fileName = @"NestedArray.json"; // supposed to throw an exception from ModelManager
         //fileName = @"NestedStructures.json";
@@ -48,7 +49,7 @@ class Program
         //fileName = @"widget.json";
         //fileName = @"ScryfallSamples\10k.jsonl.gz";
         //fileName = @"ScryfallSamples\Manifest.json";
-        //fileName = @"ScryfallSamples\MtgCard-10.json";
+        //fileName = @"ScryfallSamples\MtgCard-10.jsonl";
         //fileName = @"ScryfallSamples\MtgCard-DoubleFace.json";
         //fileName = @"ScryfallSamples\MtgCard-SingleFace.json";
         //fileName = @"ScryfallSamples\SetList-Flat.json";
@@ -132,7 +133,7 @@ class Program
                     fdfPersister.OutputContents();
                 }
 
-                Console.WriteLine("Test File PASSED.");
+                Console.WriteLine("Test File - No Exceptions.");
             }
             catch (Exception ex)
             {
@@ -201,7 +202,7 @@ class Program
                 ShowOutput(fdfPersister.ContentsOutput);
             }
 
-            Console.WriteLine("SingleFile test PASSED.");
+            Console.WriteLine("SingleFile test - No Exceptions.");
         }
         catch (Exception ex)
         {
@@ -257,7 +258,7 @@ class Program
                 ShowOutput(fdfPersister.ContentsOutput);
             }
 
-            Console.WriteLine("Scryfall URL test PASSED.");
+            Console.WriteLine("Scryfall URL test - No Exceptions.");
         }
         catch (Exception ex)
         {
@@ -302,6 +303,9 @@ class Program
 
         string[] filesWithExtension2 = Directory.GetFiles(folderPath, $"*.jsonl", SearchOption.AllDirectories);
         filePaths.AddRange(filesWithExtension2);
+
+        string[] filesWithExtension3 = Directory.GetFiles(folderPath, $"*.jsonl.gz", SearchOption.AllDirectories);
+        filePaths.AddRange(filesWithExtension3);
 
         //Sort and return the list
         filePaths.Sort();

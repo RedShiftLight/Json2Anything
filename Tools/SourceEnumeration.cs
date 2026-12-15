@@ -19,13 +19,23 @@ public delegate IEnumerable<string> SourceEnumerator(string targetPath);
 /// </summary>
 public static class SourceEnumeration
 {
+    private static string CheckForBadJson(string text)
+    {
+        //If the text starts with array, add a fake root object
+        //so the deserialize will work.
+        if (text.StartsWith("["))
+            return "{\"root\":" + text + "}";
+        else
+            return text;
+    }
+
     /// <summary>
     /// Returns the entire string in one chunk.
     /// It only enumerates one time, but it matches the required signature.
     /// </summary>
     public static IEnumerable<string> EagerString(string text)
     {
-        yield return text;
+        yield return CheckForBadJson(text);
     }
 
     /// <summary>
@@ -50,7 +60,7 @@ public static class SourceEnumeration
     /// </summary>
     public static IEnumerable<string> EagerFile(string filePath)
     {
-        yield return File.ReadAllText(filePath);
+        yield return CheckForBadJson(File.ReadAllText(filePath));
     }
 
     /// <summary>
