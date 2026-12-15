@@ -1,13 +1,10 @@
-﻿using Json2Anything.Persisters;
-using Json2Anything.Tools;
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Xml;
 
-namespace Json2Anything;
+namespace Json2Anything.Tools;
 
 /// <summary>
 /// Defines a table to represent an object from the json.

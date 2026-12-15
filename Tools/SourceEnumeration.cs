@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
-using System.Net.Http;
+using System.Linq;
 
 namespace Json2Anything.Tools;
 
@@ -13,8 +13,10 @@ namespace Json2Anything.Tools;
 /// <returns>Returns one block of text at a time.</returns>
 public delegate IEnumerable<string> SourceEnumerator(string targetPath);
 
-public enum DataSourceType { RawText, TextFile, GzFile, WebUrl }
 
+/// <summary>
+/// Contains all the methods that match when a <see cref="SourceEnumerator"/> is needed.
+/// </summary>
 public static class SourceEnumeration
 {
     /// <summary>
@@ -33,9 +35,11 @@ public static class SourceEnumeration
     /// </summary>
     public static IEnumerable<string> LazyString(string text)
     {
-        foreach (ReadOnlySpan<char> line in text.EnumerateLines())
+        using var reader = new StringReader(text);
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
         {
-            yield return line.ToString();
+            yield return line;
         }
     }
 
@@ -102,61 +106,8 @@ public static class SourceEnumeration
     }
 }
 
-/// <summary>
-/// Defines the data source and how to interact with it.
-/// </summary>
-/// <example>
-///     var x = new <see cref="DataSourceInteraction"/><<see cref="DataSourceType"/>>(<see cref="DataSourceType.GzFile"/>)
-///     x.Initialize("myFilePath.jsonl.gz", <see cref="SourceEnumeration.LazyGzFile"/>)
-/// </example>
-public class DataSourceInteraction
-{
-    public DataSourceType SourceType { get; }
-    public string Input { get; protected set; }
-    public SourceEnumerator Enumerator { get; private set; }
-    public Dictionary<string, object> ExtraPackage { get; set; }
-    public DataSourceInteraction(DataSourceType sourceType, string input, SourceEnumerator enumerator)
-    {
-        SourceType = sourceType;
-        Input = input;
-        Enumerator = enumerator;
-    }
 
-    /// <summary>
-    /// This method is called by <see cref="TableModelManager"/> to provide
-    /// the ability of the derrived class to perform work before the 
-    /// <see cref="DataSourceInteraction.Input"/> property is accessed 
-    /// by the <see cref="DataSourceInteraction.Enumerator"/>.
-    /// </summary>
-    /// <example>The derrived class may need to download something before enumerating.
-    /// It is a way to put off work until needed.</example>
-    public virtual void EnsureInput() { }
-}
 
-public class WebDataSourceInteraction : DataSourceInteraction
-{
-    public WebDataSourceInteraction(string url, SourceEnumerator enumerator, HttpClient client) : base(DataSourceType.WebUrl, null, enumerator)
-    {
-        ExtraPackage.Add("URL", url);
 
-        if (client == null)
-            ExtraPackage.Add("Client", new HttpClient());
-        else
-            ExtraPackage.Add("Client", client);
-    }
 
-    public HttpClient Client
-    {
-        get
-        {
-            return (HttpClient)ExtraPackage["Client"];
-        }
-    }
 
-    public override void EnsureInput()
-    {
-        HttpClient client = (HttpClient)ExtraPackage["HttpClient"];
-        Input = client.GetStringAsync((string)ExtraPackage["URL"]).GetAwaiter().GetResult();
-    }
-
-}

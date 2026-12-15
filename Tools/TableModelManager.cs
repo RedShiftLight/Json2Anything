@@ -2,12 +2,6 @@
 using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
-using System.IO.Compression;
-using System.Net.Http;
-using System.Runtime.InteropServices.JavaScript;
-using System.Text.Json.Nodes;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Json2Anything.Tools;
 
@@ -91,21 +85,30 @@ public class TableModelManager
         }
     }
 
+    /// <summary>
+    /// Cycles through the input and calls
+    /// <see cref="TableModel.AbsorbModelStructure"/> with each enumeration.
+    /// </summary>
     public void LoadStructure()
     {
         Action<TableModel, int> enumerateAction = (model, cnt) => RootTableModel.AbsorbModelStructure(model, cnt);
         CycleThroughDataInput(enumerateAction);
     }
 
-    public void LoadData(Action<TableModel, int> callback)
+    /// <summary>
+    /// Cycles through the input and calls
+    /// <see cref="TableModel.OverwriteRowData"/> with each enumeration.
+    /// Then calls the callback action which resides in the persister.
+    /// </summary>
+    public void LoadData(Action<TableModel, int> persisterCallback)
     {
-        Action<TableModel, int> enumerateAction = (model, cnt) => foo(model, cnt, callback);
+        Action<TableModel, int> enumerateAction = (model, cnt) => IntermediateCallback(model, cnt, persisterCallback);
         CycleThroughDataInput(enumerateAction);
     }
 
-    private void foo(TableModel model, int dataRowCount, Action<TableModel, int> callback)
+    private void IntermediateCallback(TableModel model, int dataRowCount, Action<TableModel, int> persisterCallback)
     {
         RootTableModel.OverwriteRowData(model, dataRowCount);
-        callback(model, dataRowCount);
+        persisterCallback(model, dataRowCount);
     }
 }

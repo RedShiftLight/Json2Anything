@@ -12,25 +12,27 @@ namespace Json2Anything;
 class Program
 {
     static Dictionary<string, Exception> _failedTests = new Dictionary<string, Exception>();
-
+    static bool _enableLogging = false;
     static void Main(string[] args)
     {
         string rootFolderPath = AppContext.BaseDirectory + "SampleJSON\\";
         IPersister sqlPersister = GetPersister(PersisterType.Sqlite);
         IPersister fdfPersister = new FlatFilePersister(FlatFileConfig.WindowsDefaultCsv);
 
-        TestEverySampleFile(rootFolderPath, null, null);
+        //TestEverySampleFile(rootFolderPath, null, null);
         //TestEverySampleFile(rootFolderPath, sqlPersister, null);
         //TestEverySampleFile(rootFolderPath, null, fdfPersister);
         //TestEverySampleFile(rootFolderPath, sqlPersister, fdfPersister);
+        //return;
 
-        string tempFileName = Path.GetTempFileName();
-        TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets");
-        TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets", tempFileName);
-        File.Delete(tempFileName);
+        //string tempFileName = Path.GetTempFileName();
+        //TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets");
+        //TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets", tempFileName);
+        //File.Delete(tempFileName);
+        //return;
 
         string fileName = string.Empty;
-        //fileName = @"ArrayContainsObject.json";
+        fileName = @"ArrayContainsObject.json";
         //fileName = @"ArrayWithHighlyNestedObjects.json"; //1st object is an unnamed array - gets a Temp name so it can be deserialized
         //fileName = @"ArrayWithHighlyNestedObjects2.json"; //1st object has 1 property that is an array
         //fileName = @"ArrayWithHighlyNestedObjects3.json"; //1st node of 1st object is an array, then a string property, then another array
@@ -54,7 +56,7 @@ class Program
 
         string filePath = rootFolderPath + fileName;
 
-        //TestSingleSampleFile(filePath, null, null);
+        TestSingleSampleFile(filePath, null, null);
         //TestSingleSampleFile(filePath, sqlPersister, null);
         //TestSingleSampleFile(filePath, null, fdfPersister);
         //TestSingleSampleFile(filePath, sqlPersister, fdfPersister);
@@ -170,7 +172,7 @@ class Program
         if (!File.Exists(filePath))
             throw new ArgumentOutOfRangeException(nameof(filePath), $"File not found at: {filePath}");
 
-        TableModelManager modelManager = GetTableModelManager(filePath);
+        TableModelManager modelManager = GetTableModelManager(filePath, _enableLogging);
 
         try
         {
@@ -219,13 +221,13 @@ class Program
         if (string.IsNullOrEmpty(saveToFilePath))
         {
             var wdsi = new WebDataSourceInteraction(url, SourceEnumeration.EagerString, httpClient);
-            modelManager = new TableModelManager(wdsi, true);
+            modelManager = new TableModelManager(wdsi, _enableLogging);
         }
         else
         {
-            zzNotSure.DownloadToFile(url, httpClient, saveToFilePath);
+            SourceInteractionConverter.DownloadToFile(url, httpClient, saveToFilePath);
             var dsi = new DataSourceInteraction(DataSourceType.TextFile, saveToFilePath, SourceEnumeration.EagerFile);
-            modelManager = new TableModelManager(dsi);
+            modelManager = new TableModelManager(dsi, _enableLogging);
         }
 
         try
@@ -266,7 +268,7 @@ class Program
         Console.WriteLine();
     }
 
-    static TableModelManager GetTableModelManager(string filePath)
+    static TableModelManager GetTableModelManager(string filePath, bool enableLogging = false)
     {
         TableModelManager modelManager = null;
         var x = new DataSourceInteraction(DataSourceType.GzFile, filePath, SourceEnumeration.LazyGzFile);
@@ -274,11 +276,11 @@ class Program
         var z = new DataSourceInteraction(DataSourceType.TextFile, filePath, SourceEnumeration.EagerFile);
 
         if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
-            modelManager = new TableModelManager(x);
+            modelManager = new TableModelManager(x, enableLogging);
         else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
-            modelManager = new TableModelManager(y);
+            modelManager = new TableModelManager(y, enableLogging);
         else
-            modelManager = new TableModelManager(z);
+            modelManager = new TableModelManager(z, enableLogging);
 
         return modelManager;
     }
