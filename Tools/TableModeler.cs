@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Json2Anything.Tools;
 
@@ -37,6 +39,15 @@ internal class TableModeler
     {
         EnableLogging = enableLogging;
     }
+    
+    /// <summary>
+    /// Asynchronously kicks off all the work to generate the table structure on a background thread.
+    /// </summary>
+    public Task<TableModel> ParseAsync(IDictionary<string, JToken> jsonRootNode,
+        TableModel appendToModel = null, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Parse(jsonRootNode, appendToModel, cancellationToken), cancellationToken);
+    }
 
     /// <summary>
     /// Kicks off all the work to generate the table structure.
@@ -46,8 +57,11 @@ internal class TableModeler
     /// <param name="appendToModel">The <see cref="TableModel"/> to append the new data into.
     /// If null, will create a new <see cref="TableModel"/>. If itterating
     /// one object at a time into the same model, then this value must be provided.</param>
-    public TableModel Parse(IDictionary<string, JToken> jsonRootNode, TableModel appendToModel = null)
+    public TableModel Parse(IDictionary<string, JToken> jsonRootNode, 
+        TableModel appendToModel = null, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         Message();
         Message($"Parsing JObject to make Table Model...");
 
@@ -73,10 +87,10 @@ internal class TableModeler
             //Start with the value that is in the object
             var item = jsonRootNode.First();
             IEnumerable<JToken> childAry = item.Value;
-            AddArray(childAry, _rootTable, null);
+            AddArray(childAry, _rootTable, null, cancellationToken);
         }
         else
-            AddObjectRow(jsonRootNode, _rootTable, null);
+            AddObjectRow(jsonRootNode, _rootTable, null, cancellationToken);
 
         if (RemoveEmptyRootTable())
             Message($"Root table was blank. Child table was promoted to root.");
@@ -89,7 +103,8 @@ internal class TableModeler
     /// <summary>
     /// Adds an object with properties
     /// </summary>
-    private void AddObjectRow(IDictionary<string, JToken> jsonNode, TableModel mainTable, TableRow parentRow)
+    private void AddObjectRow(IDictionary<string, JToken> jsonNode, TableModel mainTable, 
+        TableRow parentRow, CancellationToken cancellationToken)
     {
         Indent();
         TableRow row = new TableRow(parentRow);
@@ -99,6 +114,7 @@ internal class TableModeler
         int cnt = 0;
         foreach (var item in jsonNode)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             cnt++;
 
             if (item.Value is IDictionary<string, JToken> childDic)
@@ -111,7 +127,7 @@ internal class TableModeler
                 else
                     Message($"-Found existing child table [{childTable.FQTN}] for an Object");
                 Message($" -Calling AddObjectRow for [{childTable.FQTN}]");
-                AddObjectRow(childDic, childTable, row);
+                AddObjectRow(childDic, childTable, row, cancellationToken);
             }
             else if (item.Value.HasValues)
             {
@@ -124,7 +140,7 @@ internal class TableModeler
                 else
                     Message($"Found existing child table [{childTable.FQTN}] for an Array");
                 Message($" -Calling AddArray for [{childTable.FQTN}]");
-                AddArray(childAry, childTable, row);
+                AddArray(childAry, childTable, row, cancellationToken);
             }
             else
             {
@@ -144,19 +160,21 @@ internal class TableModeler
     /// Adds an array of values to a table.
     /// </summary>
     /// <exception cref="System.Exception">Pukes if we get an array of an array.</exception>
-    private void AddArray(IEnumerable<JToken> arl, TableModel mainTable, TableRow parentRow)
+    private void AddArray(IEnumerable<JToken> arl, TableModel mainTable, 
+        TableRow parentRow, CancellationToken cancellationToken)
     {
         Indent();
         Message($"Adding an array of {arl.Count()} elements to [{mainTable.TableName}]");
         int cnt = 0;
         foreach (var item in arl)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             cnt++;
             if (item is IDictionary<string, JToken> childDic)
             {
                 //An object with properties
                 Message($" -ArrayItem [{mainTable.TableName}].{cnt}: an Object with {childDic.Count} properties: Calling AddObjectRow for [{mainTable.TableName}]");
-                AddObjectRow(childDic, mainTable, parentRow);
+                AddObjectRow(childDic, mainTable, parentRow, cancellationToken);
             }
             else if (item.HasValues)
             {
@@ -227,6 +245,8 @@ internal class TableModeler
             && _rootTable.Rows.TableRows[0].Fields.Count == 0
             && (_rootTable.ChildTables.Count == 1)) //means root table is empty
         {
+            Message($"Removing empty root table.");
+
             var kvp = _rootTable.ChildTables.First();
             TableModel realRootTable = kvp.Value;
             realRootTable.TableName = ROOT;

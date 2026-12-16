@@ -21,13 +21,15 @@ Developers can create their own persisters.
 4. SQLite
 5. FlatFile (CSV)
 
+## WWays to read the input text or file ##
+1. Eager loading - Loads the entire file into one string, then deserializes everything in one go.
+2. Lazy loading - Deserializes one line at a time. Better for large jsonl files.
 
 ## Implementation ##
-
 Written in C# and .net 10. It works in 3 steps.
 1. Deserialize the json into a Newtonsoft JObject (exposed to user).
-2. Converts the JObject into a custom relational model (exposed to user).
-3. Uses Persisters to convert the JObject into whatever you want.
+2. Converts the JObject into a custom relational model named TableModel (exposed to user).
+3. Uses Persisters to convert the TableModel into whatever you want.
 
 The Program.cs has sample code to show how to use it. There are a number 
 of sample JSON files in a folder as well for testing.

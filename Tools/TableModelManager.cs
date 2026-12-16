@@ -27,9 +27,6 @@ public class TableModelManager
 
     private void CycleThroughDataInput(Action<TableModel, int> callback)
     {
-        //Get the NewtonSoft JsonSerializer
-        var serializer = JsonSerializer.CreateDefault();
-
         //Prime the TableModeler
         TableModeler tm = new TableModeler(EnableLogging);
 
@@ -58,7 +55,7 @@ public class TableModelManager
             */
 
             var jsonReader = new JsonTextReader(new StringReader(line));
-            JObject jsonObject = serializer.Deserialize<JObject>(jsonReader);
+            JObject jsonObject = JObject.Load(jsonReader);
             if (jsonObject != null)
             {
                 try

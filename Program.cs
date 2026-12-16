@@ -26,13 +26,7 @@ class Program
         //TestEverySampleFile(rootFolderPath, sqlPersister, fdfPersister);
         //return;
 
-        //TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets");
-
-        string tempFileName = Path.GetTempFileName();
-        Download the url into tempFileName
-        //TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets", tempFileName);
-        TestScryfallFileList(sqlPersister, fdfPersister, tempFileName);
-        //File.Delete(tempFileName);
+        TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets");
         //return;
 
         string fileName = string.Empty;
@@ -216,10 +210,8 @@ class Program
         Console.WriteLine();
     }
 
-    static void TestScryfallUrl(IPersister sqlPersister, IPersister fdfPersister, string url)
+    static void TestScryfallUrl(IPersister sqlPersister, IPersister fdfPersister, string url, string saveToFilePath = null)
     {
-        Run it 2 times: 1st as a stream to text, 2nd as a file download and FileReader
-
         HttpClient httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         httpClient.DefaultRequestHeaders.Add("User-Agent", "Json2AnythingTest");
         httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
@@ -273,6 +265,14 @@ class Program
         }
 
         Console.WriteLine();
+
+        //Do it again, but save to a file and read it from the file.
+        if (string.IsNullOrEmpty(saveToFilePath))
+        {
+            string tempFileName = Path.GetTempFileName();
+            TestScryfallUrl(sqlPersister, fdfPersister, url, tempFileName);
+            File.Delete(tempFileName);
+        }
     }
 
     static TableModelManager GetTableModelManager(string filePath, bool enableLogging = false)

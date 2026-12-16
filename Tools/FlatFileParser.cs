@@ -248,7 +248,7 @@ public class FlatFileReader
         int lineNumber = 0;
         using (StreamReader reader = new StreamReader(filePath))
         {
-            string? line;
+            string line;
             while ((line = reader.ReadLine()) != null)
             {
                 lineNumber++;
@@ -266,7 +266,7 @@ public class FlatFileReader
         {
             while (true)
             {
-                string? line = reader.ReadLine();
+                string line = reader.ReadLine();
                 if (line == null) break;
 
                 lineNumber++;

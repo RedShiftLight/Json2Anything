@@ -152,17 +152,6 @@ public class TableModel
         }
     }
 
-    public override string ToString()
-    {
-        var sb = new StringBuilder();
-        sb.Append($"Table: {TableName}: Rows: {Rows.RowCount} ");
-
-        var headers = Columns.Select(x => x.FieldName).ToArray();
-        sb.Append($"Cols: {headers.Count()} Names: {string.Join(", ", headers)}");
-
-        return sb.ToString();
-    }
-
     /// <summary>
     /// Wipes out all rows from this table and child tables.
     /// If resetIndex is true, also resets the index to 0.
@@ -175,6 +164,17 @@ public class TableModel
         {
             table.Value.PurgeAllRows(resetIndex);
         }
+    }
+
+    public override string ToString()
+    {
+        var sb = new StringBuilder();
+        sb.Append($"Table: {TableName}: Rows: {Rows.RowCount} ");
+
+        var headers = Columns.Select(x => x.FieldName).ToArray();
+        sb.Append($"Cols: {headers.Count()} Names: {string.Join(", ", headers)}");
+
+        return sb.ToString();
     }
 }
 
@@ -251,6 +251,7 @@ public class TableRow
     {
         ParentTableRow = parentRow;
     }
+
     public override string ToString()
     {
         var sb = new StringBuilder();
@@ -280,6 +281,7 @@ public class Field
         FieldName = name;
         FieldValue = value;
     }
+
     public override string ToString()
     {
         //return $"{FieldName}: {FieldValue}";
@@ -414,9 +416,9 @@ public class TableColumn
 
         return dataType;
     }
+    
     public override string ToString()
     {
         return $"{FieldName} ({DataType})";
     }
 }
-

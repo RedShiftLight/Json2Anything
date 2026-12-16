@@ -2,6 +2,8 @@
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Json2Anything.Tools;
 
@@ -20,6 +22,31 @@ public static class JsonMiscStuff
     {
         string jsonContent = File.ReadAllText(filePath);
         JsonNode currentNode = JsonNode.Parse(jsonContent);
+
+        foreach (string segment in nodePath.Split('.'))
+        {
+            currentNode = currentNode?[segment];
+            if (currentNode is null)
+            {
+                return new List<string>();
+            }
+        }
+
+        if (currentNode is JsonArray dataArray)
+        {
+            return dataArray
+                .Select(element => element?.ToJsonString() ?? "null")
+                .ToList();
+        }
+
+        return new List<string>();
+    }
+
+    public static async Task<List<string>> GetArrayElementsAsJsonStringsFromFileAsync(
+        string filePath, string nodePath, CancellationToken cancellationToken = default)
+    {
+        await using FileStream stream = File.OpenRead(filePath);
+        JsonNode currentNode = await JsonNode.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         foreach (string segment in nodePath.Split('.'))
         {

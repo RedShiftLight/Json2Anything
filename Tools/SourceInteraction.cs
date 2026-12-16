@@ -1,6 +1,8 @@
 ﻿using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Json2Anything.Tools;
 
@@ -33,13 +35,26 @@ public class DataSourceInteraction
     public DataSourceType SourceType { get; }
     public string Input { get; protected set; }
     public SourceEnumerator Enumerator { get; private set; }
+    public AsyncSourceEnumerator EnumeratorAsync { get; private set; }
     public Dictionary<string, object> ExtraPackage { get; set; }
-    public DataSourceInteraction(DataSourceType sourceType, string input, SourceEnumerator enumerator)
+
+    private DataSourceInteraction(DataSourceType sourceType, string input)
     {
         SourceType = sourceType;
         Input = input;
-        Enumerator = enumerator;
         ExtraPackage = new Dictionary<string, object>();
+    }
+
+    public DataSourceInteraction(DataSourceType sourceType, string input, SourceEnumerator enumerator)
+        : this(sourceType, input)
+    {
+        Enumerator = enumerator;
+    }
+
+    public DataSourceInteraction(DataSourceType sourceType, string input, AsyncSourceEnumerator enumerator)
+        : this(sourceType, input)
+    {
+        EnumeratorAsync = enumerator;
     }
 
     /// <summary>
@@ -51,6 +66,7 @@ public class DataSourceInteraction
     /// <example>The derrived class may need to download something before enumerating.
     /// It is a way to put off work until needed.</example>
     public virtual void EnsureInput() { }
+    public virtual Task EnsureInputAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -59,9 +75,10 @@ public class DataSourceInteraction
 /// </summary>
 public class GzSourceInteraction : DataSourceInteraction
 {
-    public GzSourceInteraction(string input, SourceEnumerator enumerator) : base(DataSourceType.GzFile, input, enumerator)
-    {
-    }
+    public GzSourceInteraction(string input, SourceEnumerator enumerator)
+        : base(DataSourceType.GzFile, input, enumerator) { }
+    public GzSourceInteraction(string input, AsyncSourceEnumerator enumerator)
+        : base(DataSourceType.GzFile, input, enumerator) { }
 }
 
 /// <summary>
@@ -69,8 +86,19 @@ public class GzSourceInteraction : DataSourceInteraction
 /// </summary>
 public class WebDataSourceInteraction : DataSourceInteraction
 {
-    public WebDataSourceInteraction(string url, SourceEnumerator enumerator, HttpClient httpClient) :
-        base(DataSourceType.WebUrl, null, enumerator)
+    public WebDataSourceInteraction(string url, SourceEnumerator enumerator, HttpClient httpClient)
+        : base(DataSourceType.WebUrl, null, enumerator)
+    {
+        ExtraPackage.Add("Url", url);
+
+        if (httpClient == null)
+            ExtraPackage.Add("HttpClient", new HttpClient());
+        else
+            ExtraPackage.Add("HttpClient", httpClient);
+    }
+
+    public WebDataSourceInteraction(string url, AsyncSourceEnumerator enumerator, HttpClient httpClient)
+    : base(DataSourceType.WebUrl, null, enumerator)
     {
         ExtraPackage.Add("Url", url);
 
@@ -87,9 +115,11 @@ public class WebDataSourceInteraction : DataSourceInteraction
     {
         Input = HttpClient.GetStringAsync(Url).GetAwaiter().GetResult();
     }
-
+    public override async Task EnsureInputAsync(CancellationToken cancellationToken = default)
+    {
+        Input = await HttpClient.GetStringAsync(Url, cancellationToken).ConfigureAwait(false);
+    }
 }
-
 
 /// <summary>
 /// Holds properties required for interaction with a url.
@@ -105,7 +135,19 @@ public class MTGListWebExtractDSInteraction : WebDataSourceInteraction
     /// It reads the text, extracts the array found at the "data" node 
     /// and stores it as lines of text <see cref="DataSourceInteraction.Input"/>.
     /// </summary>
-    public MTGListWebExtractDSInteraction(string url, SourceEnumerator enumerator, HttpClient httpClient) :
+    public MTGListWebExtractDSInteraction(string url, SourceEnumerator enumerator, HttpClient httpClient)
+        : base(url, enumerator, httpClient)
+    {
+        ExtraPackage.Add("Url", url);
+        ExtraPackage.Add("DataNodePath", "data");
+
+        if (httpClient == null)
+            ExtraPackage.Add("HttpClient", new HttpClient());
+        else
+            ExtraPackage.Add("HttpClient", httpClient);
+    }
+
+    public MTGListWebExtractDSInteraction(string url, AsyncSourceEnumerator enumerator, HttpClient httpClient) :
         base(url, enumerator, httpClient)
     {
         ExtraPackage.Add("Url", url);
@@ -126,6 +168,12 @@ public class MTGListWebExtractDSInteraction : WebDataSourceInteraction
         Input = string.Join("\r\n", items);
     }
 
+    public override async Task EnsureInputAsync(CancellationToken cancellationToken = default)
+    {
+        string tmp = await HttpClient.GetStringAsync(Url, cancellationToken).ConfigureAwait(false);
+        List<string> items = JsonMiscStuff.GetArrayElementsAsJsonStringsFromText(tmp, DataNodePath);
+        Input = string.Join("\r\n", items);
+    }
 }
 
 /// <summary>
@@ -136,8 +184,24 @@ public class MTGListWebExtractDSInteraction : WebDataSourceInteraction
 /// </summary>
 public class MTGListFileExtractDSInteraction : DataSourceInteraction
 {
-    public MTGListFileExtractDSInteraction(string filePath) :
-        base(DataSourceType.RawText, null, SourceEnumeration.LazyString)
+    public static MTGListFileExtractDSInteraction Dude(string filePath)
+    {
+        return new MTGListFileExtractDSInteraction(filePath, SourceEnumeration.LazyString);
+    }
+    public static MTGListFileExtractDSInteraction DudeAsync(string filePath)
+    {
+        return new MTGListFileExtractDSInteraction(filePath, SourceEnumeration.LazyStringAsync);
+    }
+
+    private MTGListFileExtractDSInteraction(string filePath, SourceEnumerator enumerator)
+        : base(DataSourceType.RawText, null, enumerator)
+    {
+        ExtraPackage.Add("FilePath", filePath);
+        ExtraPackage.Add("DataNodePath", "data");
+    }
+
+    private MTGListFileExtractDSInteraction(string filePath, AsyncSourceEnumerator enumerator)
+        : base(DataSourceType.RawText, null, enumerator)
     {
         ExtraPackage.Add("FilePath", filePath);
         ExtraPackage.Add("DataNodePath", "data");
@@ -149,6 +213,13 @@ public class MTGListFileExtractDSInteraction : DataSourceInteraction
     public override void EnsureInput()
     {
         string tmp = File.ReadAllText(FilePath);
+        List<string> items = JsonMiscStuff.GetArrayElementsAsJsonStringsFromText(tmp, DataNodePath);
+        Input = string.Join("\r\n", items);
+    }
+
+    public override async Task EnsureInputAsync(CancellationToken cancellationToken = default)
+    {
+        string tmp = await File.ReadAllTextAsync(FilePath, cancellationToken).ConfigureAwait(false);
         List<string> items = JsonMiscStuff.GetArrayElementsAsJsonStringsFromText(tmp, DataNodePath);
         Input = string.Join("\r\n", items);
     }
