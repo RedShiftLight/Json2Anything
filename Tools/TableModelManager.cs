@@ -2,16 +2,11 @@
 using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Json2Anything.Tools;
 
-/// <summary>
-/// Manages the loading of the data source, 
-/// deserializing it into <see cref="RootJsonObject"/>,
-/// and constructing the <see cref="RootTableModel"/>
-/// with table structure information.
-/// Does not load data rows.
-/// </summary>
 public class TableModelManager
 {
     public DataSourceInteraction DsInteraction { get; private set; }
@@ -25,87 +20,159 @@ public class TableModelManager
         EnableLogging = enableLogging;
     }
 
-    private void CycleThroughDataInput(Action<TableModel, int> callback)
+    #region Public Synchronous Methods
+
+    public void LoadStructure(CancellationToken cancellationToken = default)
     {
-        //Prime the TableModeler
+        LoadStructureCoreAsync(isAsync: false, cancellationToken).GetAwaiter().GetResult();
+    }
+
+    public void LoadData(Action<TableModel, int> persisterCallback, CancellationToken cancellationToken = default)
+    {
+        LoadDataCoreAsync((model, cnt) =>
+        {
+            persisterCallback(model, cnt);
+            return Task.CompletedTask;
+        }, isAsync: false, cancellationToken).GetAwaiter().GetResult();
+    }
+
+    #endregion
+
+    #region Public Asynchronous Methods
+
+    public Task LoadStructureAsync(CancellationToken cancellationToken = default)
+    {
+        return LoadStructureCoreAsync(isAsync: true, cancellationToken);
+    }
+
+    // Overload 1: Accepts an async persister callback
+    public Task LoadDataAsync(Func<TableModel, int, Task> persisterCallback, CancellationToken cancellationToken = default)
+    {
+        return LoadDataCoreAsync(persisterCallback, isAsync: true, cancellationToken);
+    }
+
+    // Overload 2: Keeps compatibility if your persister callback is synchronous
+    public Task LoadDataAsync(Action<TableModel, int> persisterCallback, CancellationToken cancellationToken = default)
+    {
+        return LoadDataAsync((model, cnt) =>
+        {
+            persisterCallback(model, cnt);
+            return Task.CompletedTask;
+        }, cancellationToken);
+    }
+
+    #endregion
+
+    #region Shared Core Implementation
+
+    private Task LoadStructureCoreAsync(bool isAsync, CancellationToken cancellationToken)
+    {
+        Func<TableModel, int, Task> enumerateAction = (model, cnt) =>
+        {
+            RootTableModel.AbsorbModelStructure(model, cnt);
+            return Task.CompletedTask;
+        };
+
+        return CycleThroughDataInputCoreAsync(enumerateAction, isAsync, cancellationToken);
+    }
+
+    private Task LoadDataCoreAsync(
+        Func<TableModel, int, Task> persisterCallback,
+        bool isAsync, CancellationToken cancellationToken)
+    {
+        Func<TableModel, int, Task> enumerateAction = (model, cnt) =>
+            IntermediateCallbackAsync(model, cnt, persisterCallback, isAsync);
+
+        return CycleThroughDataInputCoreAsync(enumerateAction, isAsync, cancellationToken);
+    }
+
+    private async Task IntermediateCallbackAsync(
+        TableModel model, int dataRowCount,
+        Func<TableModel, int, Task> persisterCallback, bool isAsync)
+    {
+        RootTableModel.OverwriteRowData(model, dataRowCount);
+
+        if (isAsync)
+            await persisterCallback(model, dataRowCount).ConfigureAwait(false);
+        else
+            persisterCallback(model, dataRowCount).GetAwaiter().GetResult();
+    }
+
+    private async Task CycleThroughDataInputCoreAsync(
+        Func<TableModel, int, Task> callback,
+        bool isAsync, CancellationToken cancellationToken)
+    {
         TableModeler tm = new TableModeler(EnableLogging);
 
-        //Get the file path or the json text
-        DsInteraction.EnsureInput();
+        if (isAsync)
+            await DsInteraction.EnsureInputAsync(cancellationToken).ConfigureAwait(false);
+        else
+            DsInteraction.EnsureInput();
 
-        //Loop through the data (be it a file or text)
         int cnt = 0;
-        foreach (var line in DsInteraction.Enumerator(DsInteraction.Input))
+
+        if (isAsync)
         {
-            cnt++;
-
-            /*  The default JsonTextReader and JObject.Parse() have 2 settings to understand...
-             *  1. DateParseHandling = DateParseHandling.DateTime:
-             *     Automatically converts ISO-formatted strings (like "2026-12-12T04:30:00Z") 
-             *     into DateTime values instead of keeping them as string.
-             *  2. FloatParseHandling = FloatParseHandling.Double: 
-             *     Parses all floating-point numbers as 64-bit double values rather than decimal, 
-             *     which can lose precision on high-precision numbers.
-             *     
-             *  Add this if you don't want the defaults.
-             *   {
-             *       DateParseHandling = DateParseHandling.None,     // Keeps date strings as raw strings
-             *       FloatParseHandling = FloatParseHandling.Decimal // Preserves exact decimal precision
-             *   };
-            */
-
-            var jsonReader = new JsonTextReader(new StringReader(line));
-            JObject jsonObject = JObject.Load(jsonReader);
-            if (jsonObject != null)
+            await foreach (var line in DsInteraction.EnumeratorAsync(DsInteraction.Input).WithCancellation(cancellationToken).ConfigureAwait(false))
             {
-                try
-                {
-                    var model = tm.Parse(jsonObject);
-                    if (RootTableModel == null)
-                    {
-                        RootTableModel = model;
-                        callback(model, cnt);
-                    }
-                    else
-                        callback(model, cnt);
-                }
-                catch (Exception ex)
-                {
-                    throw new Exception($"Unable to convert row# {cnt} into a table structure.", ex);
-                }
+                cnt++;
+                await ProcessLineAsync(line, cnt, tm, callback, isAsync: true, cancellationToken).ConfigureAwait(false);
             }
-
-            if (cnt % 1000 == 0)
+        }
+        else
+        {
+            foreach (var line in DsInteraction.Enumerator(DsInteraction.Input))
             {
-                Console.WriteLine($"Processed {cnt} lines of unknown amount");
+                cancellationToken.ThrowIfCancellationRequested();
+                cnt++;
+                ProcessLineAsync(line, cnt, tm, callback, isAsync: false, cancellationToken).GetAwaiter().GetResult();
             }
         }
     }
 
-    /// <summary>
-    /// Cycles through the input and calls
-    /// <see cref="TableModel.AbsorbModelStructure"/> with each enumeration.
-    /// </summary>
-    public void LoadStructure()
+    private async Task ProcessLineAsync(
+        string line, int cnt, TableModeler tm, Func<TableModel, int, Task> callback,
+        bool isAsync, CancellationToken cancellationToken)
     {
-        Action<TableModel, int> enumerateAction = (model, cnt) => RootTableModel.AbsorbModelStructure(model, cnt);
-        CycleThroughDataInput(enumerateAction);
-    }
+        if (string.IsNullOrWhiteSpace(line))
+            return;
 
-    /// <summary>
-    /// Cycles through the input and calls
-    /// <see cref="TableModel.OverwriteRowData"/> with each enumeration.
-    /// Then calls the callback action which resides in the persister.
-    /// </summary>
-    public void LoadData(Action<TableModel, int> persisterCallback)
-    {
-        Action<TableModel, int> enumerateAction = (model, cnt) => IntermediateCallback(model, cnt, persisterCallback);
-        CycleThroughDataInput(enumerateAction);
-    }
+        using var stringReader = new StringReader(line);
+        using var jsonReader = new JsonTextReader(stringReader);
 
-    private void IntermediateCallback(TableModel model, int dataRowCount, Action<TableModel, int> persisterCallback)
-    {
-        RootTableModel.OverwriteRowData(model, dataRowCount);
-        persisterCallback(model, dataRowCount);
+        JObject jsonObject = isAsync
+            ? await JObject.LoadAsync(jsonReader, cancellationToken).ConfigureAwait(false)
+            : JObject.Load(jsonReader);
+
+        if (jsonObject != null)
+        {
+            try
+            {
+                var model = tm.Parse(jsonObject);
+                if (RootTableModel == null)
+                {
+                    RootTableModel = model;
+                }
+
+                if (isAsync)
+                    await callback(model, cnt).ConfigureAwait(false);
+                else
+                    callback(model, cnt).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Unable to convert row# {cnt} into a table structure.", ex);
+            }
+        }
+
+        if (cnt % 1000 == 0)
+        {
+            Console.WriteLine($"Processed {cnt} lines of unknown amount");
+        }
     }
+    #endregion
 }

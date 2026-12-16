@@ -4,9 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace Json2Anything;
 
@@ -14,13 +14,14 @@ class Program
 {
     static Dictionary<string, Exception> _failedTests = new Dictionary<string, Exception>();
     static bool _enableLogging = false;
+
     static void Main(string[] args)
     {
         string rootFolderPath = AppContext.BaseDirectory + "SampleJSON\\";
         IPersister sqlPersister = GetPersister(PersisterType.Sqlite);
         IPersister fdfPersister = new FlatFilePersister(FlatFileConfig.WindowsDefaultCsv);
 
-        //TestEverySampleFile(rootFolderPath, null, null);
+        TestEverySampleFile(rootFolderPath, null, null);
         //TestEverySampleFile(rootFolderPath, sqlPersister, null);
         //TestEverySampleFile(rootFolderPath, null, fdfPersister);
         //TestEverySampleFile(rootFolderPath, sqlPersister, fdfPersister);
@@ -89,7 +90,7 @@ class Program
         return persister;
     }
 
-    static void TestEverySampleFile(string folderPath, IPersister sqlPersister, IPersister fdfPersister)
+    static void TestEverySampleFile(string folderPath, IPersister sqlPersister, IPersister fdfPersister, bool testAsync = false)
     {
         Console.WriteLine($"Testing all files located under: {folderPath}");
         List<string> filePaths = CollectFileNames(folderPath);
@@ -104,32 +105,16 @@ class Program
                 }
 
                 Console.WriteLine($"Testing File: {filePath}");
+
+                //Should I use TableModelManagerAsync with LoadStructureAsync(cancellationToken).GetAwaiter().GetResult();
+                //Or Task.Run(() => LoadStructureAsync(cancellationToken)).GetAwaiter().GetResult();
+                //Or Task.Run(() => LoadStructure(cancellationToken)).GetAwaiter().GetResult();
                 TableModelManager modelManager = GetTableModelManager(filePath);
 
                 Console.WriteLine("\tDeserializing data and constructing TableModel...");
                 modelManager.LoadStructure();
 
-                if (sqlPersister != null)
-                {
-                    sqlPersister.ModelManager = modelManager;
-
-                    Console.WriteLine("\tConstructing table structure...");
-                    sqlPersister.OutputStructures();
-
-                    Console.WriteLine("\tConstructing table content...");
-                    sqlPersister.OutputContents();
-                }
-
-                if (fdfPersister != null)
-                {
-                    fdfPersister.ModelManager = modelManager;
-
-                    Console.WriteLine("\tConstructing table structure...");
-                    fdfPersister.OutputStructures();
-
-                    Console.WriteLine("\tConstructing table content...");
-                    fdfPersister.OutputContents();
-                }
+                RunPersisters(sqlPersister, fdfPersister, modelManager, false);
 
                 Console.WriteLine("Test File - No Exceptions.");
             }
@@ -163,6 +148,9 @@ class Program
         else
         {
             Console.WriteLine("----------------------EVERYTHING PASSED: No Exceptions-----------------------");
+            Console.WriteLine();
+
+            if (!testAsync) TestEverySampleFile(folderPath, sqlPersister, fdfPersister, true);
         }
     }
 
@@ -178,27 +166,7 @@ class Program
             Console.WriteLine($"Testing File: {filePath}");
             modelManager.LoadStructure();
 
-            if (sqlPersister != null)
-            {
-                sqlPersister.ModelManager = modelManager;
-
-                sqlPersister.OutputStructures();
-                ShowOutput(sqlPersister.StructuresOutput);
-
-                sqlPersister.OutputContents();
-                ShowOutput(sqlPersister.ContentsOutput);
-            }
-
-            if (fdfPersister != null)
-            {
-                fdfPersister.ModelManager = modelManager;
-
-                fdfPersister.OutputStructures();
-                ShowOutput(sqlPersister.StructuresOutput);
-
-                fdfPersister.OutputContents();
-                ShowOutput(fdfPersister.ContentsOutput);
-            }
+            RunPersisters(sqlPersister, fdfPersister, modelManager, true);
 
             Console.WriteLine("SingleFile test - No Exceptions.");
         }
@@ -234,27 +202,7 @@ class Program
             Console.WriteLine($"Testing Scryfall URL: {url}");
             modelManager.LoadStructure();
 
-            if (sqlPersister != null)
-            {
-                sqlPersister.ModelManager = modelManager;
-
-                sqlPersister.OutputStructures();
-                ShowOutput(sqlPersister.StructuresOutput);
-
-                sqlPersister.OutputContents();
-                ShowOutput(sqlPersister.ContentsOutput);
-            }
-
-            if (fdfPersister != null)
-            {
-                fdfPersister.ModelManager = modelManager;
-
-                fdfPersister.OutputStructures();
-                ShowOutput(fdfPersister.StructuresOutput);
-
-                fdfPersister.OutputContents();
-                ShowOutput(fdfPersister.ContentsOutput);
-            }
+            RunPersisters(sqlPersister, fdfPersister, modelManager, true);
 
             Console.WriteLine("Scryfall URL test - No Exceptions.");
         }
@@ -292,7 +240,33 @@ class Program
         return modelManager;
     }
 
-    private static void ShowOutput(Dictionary<string, StringBuilder> outputData)
+    static void RunPersisters(IPersister sqlPersister, IPersister fdfPersister,
+        TableModelManager modelManager, bool showOutput)
+    {
+        if (sqlPersister != null)
+        {
+            sqlPersister.ModelManager = modelManager;
+
+            sqlPersister.OutputStructures();
+            if (showOutput) ShowOutput(sqlPersister.StructuresOutput);
+
+            sqlPersister.OutputContents();
+            if (showOutput) ShowOutput(sqlPersister.ContentsOutput);
+        }
+
+        if (fdfPersister != null)
+        {
+            fdfPersister.ModelManager = modelManager;
+
+            fdfPersister.OutputStructures();
+            if (showOutput) ShowOutput(sqlPersister.StructuresOutput);
+
+            fdfPersister.OutputContents();
+            if (showOutput) ShowOutput(fdfPersister.ContentsOutput);
+        }
+    }
+
+    static void ShowOutput(Dictionary<string, StringBuilder> outputData)
     {
         foreach (var kvp in outputData)
         {
