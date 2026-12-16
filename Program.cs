@@ -21,13 +21,13 @@ class Program
         IPersister sqlPersister = GetPersister(PersisterType.Sqlite);
         IPersister fdfPersister = new FlatFilePersister(FlatFileConfig.WindowsDefaultCsv);
 
-        TestEverySampleFile(rootFolderPath, null, null);
+        //TestEverySampleFile(rootFolderPath, null, null);
         //TestEverySampleFile(rootFolderPath, sqlPersister, null);
         //TestEverySampleFile(rootFolderPath, null, fdfPersister);
         //TestEverySampleFile(rootFolderPath, sqlPersister, fdfPersister);
         //return;
 
-        TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets");
+        //TestScryfallUrl(sqlPersister, fdfPersister, "https://api.scryfall.com/sets");
         //return;
 
         string fileName = string.Empty;
@@ -90,7 +90,7 @@ class Program
         return persister;
     }
 
-    static void TestEverySampleFile(string folderPath, IPersister sqlPersister, IPersister fdfPersister, bool testAsync = false)
+    static void TestEverySampleFile(string folderPath, IPersister sqlPersister, IPersister fdfPersister)
     {
         Console.WriteLine($"Testing all files located under: {folderPath}");
         List<string> filePaths = CollectFileNames(folderPath);
@@ -149,8 +149,6 @@ class Program
         {
             Console.WriteLine("----------------------EVERYTHING PASSED: No Exceptions-----------------------");
             Console.WriteLine();
-
-            if (!testAsync) TestEverySampleFile(folderPath, sqlPersister, fdfPersister, true);
         }
     }
 
