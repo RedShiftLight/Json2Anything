@@ -27,10 +27,10 @@ public record DataSourceType(string Name, int Value)
 /// Defines the data source and how to interact with it.
 /// </summary>
 /// <example>
-///     var x = new <see cref="DataSourceInteraction"/><<see cref="DataSourceType"/>>(<see cref="DataSourceType.GzFile"/>)
+///     var x = new <see cref="BaseDataSourceInteraction"/><<see cref="DataSourceType"/>>(<see cref="DataSourceType.GzFile"/>)
 ///     x.Initialize("myFilePath.jsonl.gz", <see cref="SourceEnumeration.LazyGzFile"/>)
 /// </example>
-public class DataSourceInteraction
+public class BaseDataSourceInteraction
 {
     public DataSourceType SourceType { get; }
     public string Input { get; protected set; }
@@ -38,20 +38,20 @@ public class DataSourceInteraction
     public AsyncSourceEnumerator EnumeratorAsync { get; private set; }
     public Dictionary<string, object> ExtraPackage { get; set; }
 
-    private DataSourceInteraction(DataSourceType sourceType, string input)
+    private BaseDataSourceInteraction(DataSourceType sourceType, string input)
     {
         SourceType = sourceType;
         Input = input;
         ExtraPackage = new Dictionary<string, object>();
     }
 
-    public DataSourceInteraction(DataSourceType sourceType, string input, SourceEnumerator enumerator)
+    public BaseDataSourceInteraction(DataSourceType sourceType, string input, SourceEnumerator enumerator)
         : this(sourceType, input)
     {
         Enumerator = enumerator;
     }
 
-    public DataSourceInteraction(DataSourceType sourceType, string input, AsyncSourceEnumerator enumerator)
+    public BaseDataSourceInteraction(DataSourceType sourceType, string input, AsyncSourceEnumerator enumerator)
         : this(sourceType, input)
     {
         EnumeratorAsync = enumerator;
@@ -60,8 +60,8 @@ public class DataSourceInteraction
     /// <summary>
     /// This method is called by <see cref="TableModelManager"/> to provide
     /// the ability of the derrived class to perform work before the 
-    /// <see cref="DataSourceInteraction.Input"/> property is accessed 
-    /// by the <see cref="DataSourceInteraction.Enumerator"/>.
+    /// <see cref="BaseDataSourceInteraction.Input"/> property is accessed 
+    /// by the <see cref="BaseDataSourceInteraction.Enumerator"/>.
     /// </summary>
     /// <example>The derrived class may need to download something before enumerating.
     /// It is a way to put off work until needed.</example>
@@ -73,7 +73,7 @@ public class DataSourceInteraction
 /// Implemented just so the SourceInteractionConverter could have methods
 /// to Decompress a Gzip file into a string or an uncompressed file.
 /// </summary>
-public class GzSourceInteraction : DataSourceInteraction
+public class GzSourceInteraction : BaseDataSourceInteraction
 {
     public GzSourceInteraction(string input, SourceEnumerator enumerator)
         : base(DataSourceType.GzFile, input, enumerator) { }
@@ -84,7 +84,7 @@ public class GzSourceInteraction : DataSourceInteraction
 /// <summary>
 /// Holds properties required for interaction with a url.
 /// </summary>
-public class WebDataSourceInteraction : DataSourceInteraction
+public class WebDataSourceInteraction : BaseDataSourceInteraction
 {
     public WebDataSourceInteraction(string url, SourceEnumerator enumerator, HttpClient httpClient)
         : base(DataSourceType.WebUrl, null, enumerator)
@@ -133,7 +133,7 @@ public class MTGListWebExtractDSInteraction : WebDataSourceInteraction
     /// Downloads an MTG "List" from the web which has a structure like:
     /// {"object":"list","has_more":false,"data":[{...},{...}]}. 
     /// It reads the text, extracts the array found at the "data" node 
-    /// and stores it as lines of text <see cref="DataSourceInteraction.Input"/>.
+    /// and stores it as lines of text <see cref="BaseDataSourceInteraction.Input"/>.
     /// </summary>
     public MTGListWebExtractDSInteraction(string url, SourceEnumerator enumerator, HttpClient httpClient)
         : base(url, enumerator, httpClient)
@@ -180,15 +180,15 @@ public class MTGListWebExtractDSInteraction : WebDataSourceInteraction
 /// Opens an MTG "List" file which has a structure like:
 /// {"object":"list","has_more":false,"data":[{...},{...}]}. It opens the file, 
 /// reads the entire file into memory, extracts the array found at the "data" 
-/// node and stores it as lines of text <see cref="DataSourceInteraction.Input"/>.
+/// node and stores it as lines of text <see cref="BaseDataSourceInteraction.Input"/>.
 /// </summary>
-public class MTGListFileExtractDSInteraction : DataSourceInteraction
+public class MTGListFileExtractDSInteraction : BaseDataSourceInteraction
 {
-    public static MTGListFileExtractDSInteraction Dude(string filePath)
+    public static MTGListFileExtractDSInteraction Instance(string filePath)
     {
         return new MTGListFileExtractDSInteraction(filePath, SourceEnumeration.LazyString);
     }
-    public static MTGListFileExtractDSInteraction DudeAsync(string filePath)
+    public static MTGListFileExtractDSInteraction InstanceAsync(string filePath)
     {
         return new MTGListFileExtractDSInteraction(filePath, SourceEnumeration.LazyStringAsync);
     }

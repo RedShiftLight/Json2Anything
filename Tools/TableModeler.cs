@@ -9,8 +9,9 @@ namespace Json2Anything.Tools;
 
 internal class TableModeler
 {
-    private const string ROOT = "root";
+    private const string DEFAULT_ROOT = "root";
     public bool EnableLogging { get; set; }
+    public string RootTableName { get; private set; }
     private int _indentLevel = 0;
     private void Indent()
     {
@@ -35,8 +36,13 @@ internal class TableModeler
 
     private TableModel _rootTable;
 
-    public TableModeler(bool enableLogging)
+    public TableModeler(string rootTableName, bool enableLogging)
     {
+        if (string.IsNullOrEmpty(RootTableName))
+            RootTableName = DEFAULT_ROOT;
+        else
+            RootTableName = rootTableName;
+
         EnableLogging = enableLogging;
     }
     
@@ -67,8 +73,8 @@ internal class TableModeler
 
         if (appendToModel == null)
         {
-            _rootTable = new TableModel(ROOT, null);
-            Message($"[{ROOT}] table created.");
+            _rootTable = new TableModel(RootTableName, null);
+            Message($"[{RootTableName}] table created.");
         }
         else
         {
@@ -245,11 +251,11 @@ internal class TableModeler
             && _rootTable.Rows.TableRows[0].Fields.Count == 0
             && (_rootTable.ChildTables.Count == 1)) //means root table is empty
         {
-            Message($"Removing empty root table.");
+            Message($"*************Removing empty root table.***************");
 
             var kvp = _rootTable.ChildTables.First();
             TableModel realRootTable = kvp.Value;
-            realRootTable.TableName = ROOT;
+            realRootTable.TableName = RootTableName;
             realRootTable.ParentTable = null;
             _rootTable = realRootTable;
 
@@ -260,7 +266,7 @@ internal class TableModeler
 
             foreach (var fmd in _rootTable.Columns)
             {
-                if (fmd.FieldName.Equals($"{ROOT}{TableModel.ID}", System.StringComparison.CurrentCultureIgnoreCase))
+                if (fmd.FieldName.Equals($"{RootTableName}{TableModel.ID}", System.StringComparison.CurrentCultureIgnoreCase))
                 {
                     fmd.FieldName = $"{TableModel.PARENT_ID}";
                     break;

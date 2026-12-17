@@ -78,24 +78,24 @@ public class OraclePersister : PersisterBase
         return sb;
     }
 
-    private string OracleDataType(FieldDataType fdt)
+    private string OracleDataType(JsonFieldDataType fdt)
     {
         return fdt switch
         {
-            FieldDataType.Integer => "NUMBER",
-            FieldDataType.Double => "LONG",
-            FieldDataType.DateTime => "DATE",
-            FieldDataType.String => "VARCHAR2(4000)",
+            JsonFieldDataType.Integer => "NUMBER",
+            JsonFieldDataType.Double => "LONG",
+            JsonFieldDataType.DateTime => "DATE",
+            JsonFieldDataType.String => "VARCHAR2(4000)",
             _ => "VARCHAR2(4000)",
         };
     }
 
-    private string OracleDataDelimit(FieldDataType fdt)
+    private string OracleDataDelimit(JsonFieldDataType fdt)
     {
         return fdt switch
         {
-            FieldDataType.Integer or FieldDataType.Double or FieldDataType.DateTime => "",
-            FieldDataType.String => "'",
+            JsonFieldDataType.Integer or JsonFieldDataType.Double or JsonFieldDataType.DateTime => "",
+            JsonFieldDataType.String => "'",
             _ => "'",
         };
     }
@@ -114,9 +114,9 @@ public class OraclePersister : PersisterBase
 
         var val = field.FieldValue.ToString();
         var fmd = fieldMetaData.Where(a => a.FieldName == field.FieldName).FirstOrDefault();
-        if (val == string.Empty && (fmd.DataType == FieldDataType.Integer || fmd.DataType == FieldDataType.Double))
+        if (val == string.Empty && (fmd.DataType == JsonFieldDataType.Integer || fmd.DataType == JsonFieldDataType.Double))
             val = "0";
-        else if (fmd.DataType == FieldDataType.DateTime)
+        else if (fmd.DataType == JsonFieldDataType.DateTime)
             val = string.Format("TO_DATE('{0}','YYYY-MM-DD HH24:MI:SS')", field.FieldValue);
         else
             val = val.Replace("'", "''");

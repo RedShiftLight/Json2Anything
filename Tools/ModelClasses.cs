@@ -292,7 +292,7 @@ public class Field
 /// <summary>
 /// The datatype of the data found in the value of the json property.
 /// </summary>
-public enum FieldDataType
+public enum JsonFieldDataType
 {
     Integer,
     Double,
@@ -308,7 +308,7 @@ public class TableColumn
     public string FieldName { get; set; }
     public object SampleValue { get; private set; }
     public bool IsIdentityField { get; private set; }
-    public FieldDataType DataType { get { return GetDataType(); } }
+    public JsonFieldDataType DataType { get { return GetDataType(); } }
     public bool MapsToRowId { get; private set; }
     public bool MapsToParentRowId { get; private set; }
     private int _enGBDateTypeCount;
@@ -389,28 +389,28 @@ public class TableColumn
     /// <summary>
     /// Looks at the counts of the inferred data types to decide the actual data type.
     /// </summary>
-    private FieldDataType GetDataType()
+    private JsonFieldDataType GetDataType()
     {
-        FieldDataType dataType = FieldDataType.String;
+        JsonFieldDataType dataType = JsonFieldDataType.String;
         if (_stringTypeCount > 0)
         {
-            dataType = FieldDataType.String;
+            dataType = JsonFieldDataType.String;
         }
 
         //if occurance of date found more than any other data type then consider it date because it is not possible 
         //to convert all occurance of date to datetime type because of format privded
         if (_dateTypeCount > _numberTypeCount && _dateTypeCount > _stringTypeCount)
-            dataType = FieldDataType.DateTime;
+            dataType = JsonFieldDataType.DateTime;
         else
         {
             if (_numberTypeCount > 0 && _dateTypeCount > 0)
-                dataType = FieldDataType.Integer;
+                dataType = JsonFieldDataType.Integer;
             else
             {
                 if (_numberTypeCount > 0 && _dateTypeCount == 0 && _stringTypeCount == 0)
-                    dataType = _isDecimal ? FieldDataType.Double : FieldDataType.Integer;
+                    dataType = _isDecimal ? JsonFieldDataType.Double : JsonFieldDataType.Integer;
                 else
-                    dataType = FieldDataType.String;
+                    dataType = JsonFieldDataType.String;
             }
         }
 

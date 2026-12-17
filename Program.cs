@@ -186,13 +186,13 @@ class Program
         if (string.IsNullOrEmpty(saveToFilePath))
         {
             var wdsi = new WebDataSourceInteraction(url, SourceEnumeration.EagerString, httpClient);
-            modelManager = new TableModelManager(wdsi, _enableLogging);
+            modelManager = new TableModelManager(wdsi, null, _enableLogging);
         }
         else
         {
             SourceInteractionConverter.DownloadToFile(url, httpClient, saveToFilePath);
-            var dsi = new DataSourceInteraction(DataSourceType.TextFile, saveToFilePath, SourceEnumeration.EagerFile);
-            modelManager = new TableModelManager(dsi, _enableLogging);
+            var dsi = new BaseDataSourceInteraction(DataSourceType.TextFile, saveToFilePath, SourceEnumeration.EagerFile);
+            modelManager = new TableModelManager(dsi, null, _enableLogging);
         }
 
         try
@@ -224,16 +224,16 @@ class Program
     static TableModelManager GetTableModelManager(string filePath, bool enableLogging = false)
     {
         TableModelManager modelManager = null;
-        var x = new DataSourceInteraction(DataSourceType.GzFile, filePath, SourceEnumeration.LazyGzFile);
-        var y = new DataSourceInteraction(DataSourceType.TextFile, filePath, SourceEnumeration.LazyFile);
-        var z = new DataSourceInteraction(DataSourceType.TextFile, filePath, SourceEnumeration.EagerFile);
+        var x = new BaseDataSourceInteraction(DataSourceType.GzFile, filePath, SourceEnumeration.LazyGzFile);
+        var y = new BaseDataSourceInteraction(DataSourceType.TextFile, filePath, SourceEnumeration.LazyFile);
+        var z = new BaseDataSourceInteraction(DataSourceType.TextFile, filePath, SourceEnumeration.EagerFile);
 
         if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl.gz"))
-            modelManager = new TableModelManager(x, enableLogging);
+            modelManager = new TableModelManager(x, null, enableLogging);
         else if (Path.GetFileName(filePath).ToLower().EndsWith(".jsonl"))
-            modelManager = new TableModelManager(y, enableLogging);
+            modelManager = new TableModelManager(y, null, enableLogging);
         else
-            modelManager = new TableModelManager(z, enableLogging);
+            modelManager = new TableModelManager(z, null, enableLogging);
 
         return modelManager;
     }

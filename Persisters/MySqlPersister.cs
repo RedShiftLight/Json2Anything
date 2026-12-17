@@ -82,24 +82,24 @@ public class MySqlPersister : PersisterBase
         return sb;
     }
 
-    private string SqlDataType(FieldDataType fdt)
+    private string SqlDataType(JsonFieldDataType fdt)
     {
         return fdt switch
         {
-            FieldDataType.Integer => "int",
-            FieldDataType.Double => "double",
-            FieldDataType.DateTime => "datetime",
-            FieldDataType.String => "varchar(4000)",
+            JsonFieldDataType.Integer => "int",
+            JsonFieldDataType.Double => "double",
+            JsonFieldDataType.DateTime => "datetime",
+            JsonFieldDataType.String => "varchar(4000)",
             _ => "varchar(4000)",
         };
     }
 
-    private string SqlDataDelimit(FieldDataType fdt)
+    private string SqlDataDelimit(JsonFieldDataType fdt)
     {
         return fdt switch
         {
-            FieldDataType.Integer or FieldDataType.Double => "",
-            FieldDataType.DateTime or FieldDataType.String => "'",
+            JsonFieldDataType.Integer or JsonFieldDataType.Double => "",
+            JsonFieldDataType.DateTime or JsonFieldDataType.String => "'",
             _ => "'",
         };
     }
@@ -118,7 +118,7 @@ public class MySqlPersister : PersisterBase
 
         var val = field.FieldValue.ToString();            
         var fmd = fieldMetaData.Where(a => a.FieldName == field.FieldName).FirstOrDefault();
-        if (val == string.Empty && (fmd.DataType == FieldDataType.Integer || fmd.DataType == FieldDataType.Double))
+        if (val == string.Empty && (fmd.DataType == JsonFieldDataType.Integer || fmd.DataType == JsonFieldDataType.Double))
             val = "0";
         else
             val = val.Replace("'", "''");

@@ -9,14 +9,21 @@ namespace Json2Anything.Tools;
 
 public class TableModelManager
 {
-    public DataSourceInteraction DsInteraction { get; private set; }
+    public BaseDataSourceInteraction DsInteraction { get; private set; }
+    public string RootTableName { get; private set; }
     public bool EnableLogging { get; private set; }
     public JObject RootJsonObject { get; private set; }
     public TableModel RootTableModel { get; private set; }
 
-    public TableModelManager(DataSourceInteraction dsInteraction, bool enableLogging = false)
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="dsInteraction">Something that derrives from <see cref="BaseDataSourceInteraction"/>.</param>
+    /// <param name="rootTableName">Provide a name for the root table. Use null to get the default value.</param>
+    public TableModelManager(BaseDataSourceInteraction dsInteraction, string rootTableName, bool enableLogging = false)
     {
         DsInteraction = dsInteraction;
+        RootTableName = rootTableName;
         EnableLogging = enableLogging;
     }
 
@@ -102,7 +109,7 @@ public class TableModelManager
         Func<TableModel, int, Task> callback,
         bool isAsync, CancellationToken cancellationToken)
     {
-        TableModeler tm = new TableModeler(EnableLogging);
+        TableModeler tm = new TableModeler("Test", EnableLogging);
 
         if (isAsync)
             await DsInteraction.EnsureInputAsync(cancellationToken).ConfigureAwait(false);

@@ -84,22 +84,22 @@ public class SqlitePersister : PersisterBase
         return sb;
     }
 
-    private string SqlDataType(FieldDataType fdt)
+    private string SqlDataType(JsonFieldDataType fdt)
     {
         return fdt switch
         {
-            FieldDataType.Integer => "INTEGER",
-            FieldDataType.Double => "REAL",
-            FieldDataType.DateTime or FieldDataType.String => "TEXT",
+            JsonFieldDataType.Integer => "INTEGER",
+            JsonFieldDataType.Double => "REAL",
+            JsonFieldDataType.DateTime or JsonFieldDataType.String => "TEXT",
             _ => "TEXT",
         };
     }
 
-    private string SqlDataDelimit(FieldDataType fdt)
+    private string SqlDataDelimit(JsonFieldDataType fdt)
     {
         return fdt switch
         {
-            FieldDataType.Integer or FieldDataType.Double => "",
+            JsonFieldDataType.Integer or JsonFieldDataType.Double => "",
             _ => "'"
         };
     }
@@ -118,7 +118,7 @@ public class SqlitePersister : PersisterBase
 
         var val = field.FieldValue.ToString();
         var fmd = fieldMetaData.Where(a => a.FieldName == field.FieldName).FirstOrDefault();
-        if (val == string.Empty && (fmd.DataType == FieldDataType.Integer || fmd.DataType == FieldDataType.Double))
+        if (val == string.Empty && (fmd.DataType == JsonFieldDataType.Integer || fmd.DataType == JsonFieldDataType.Double))
             val = "0";
         else
             val = val.Replace("'", "''");
